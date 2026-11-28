@@ -351,7 +351,7 @@ pub fn run(
     let Some(((shelf, id, title), until)) = phone.play.clone() else { return };
     if now > until {
         phone.play = None;
-        toast.show("Couldn't start the game from the phone: RustyShelf was busy", now, 6.0);
+        toast.show_with("warn", "Couldn't start the game from the phone: RustyShelf was busy", now, 6.0);
         return;
     }
     if in_game || menu_open {

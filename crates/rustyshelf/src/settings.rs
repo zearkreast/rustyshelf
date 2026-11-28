@@ -22,6 +22,7 @@ use rustyshelf_core::{emucfg, emuname, nx2, paths};
 use serde_json::{json, Value};
 
 use crate::hud::Face;
+use crate::icons::Tone;
 use crate::loading::{self, Base, LibraryRes, LibraryState};
 use crate::shelf::Cursor;
 use crate::threads::Later;
@@ -220,7 +221,68 @@ fn restart_into(program: &Path) {
 }
 
 /// Settings' tabs, by what you came to do.
+/// `ui.tabLook`'s values and their names
+const TAB_LOOKS: [(&str, &str); 3] = [("badge", "Badges"), ("lettering", "Lettering"), ("logo", "Your logos")];
+
 const TABS: [&str; 8] = ["Library", "Look", "Sound", "Box art & media", "Controls", "Shelf", "Accounts", "System"];
+
+/// A mark a text starts with (✓, ♥, ★, ☆) as an icon, whether it's lit, and the text after it.
+fn mark(text: &str) -> (Option<(&'static str, bool)>, &str) {
+    for (glyph, icon, lit) in [("✓ ", "check", true), ("♥ ", "fav", true), ("★ ", "star", true), ("☆ ", "star", false)] {
+        if let Some(rest) = text.strip_prefix(glyph) {
+            return (Some((icon, lit)), rest);
+        }
+    }
+    (None, text)
+}
+
+/// The icon beside a row, by its label (and for a source chooser, its value).
+fn row_icon(label: &str, value: &str) -> Option<&'static str> {
+    Some(match label {
+        "Consoles" => "disc",
+        "PC games and apps" => "pc",
+        "Custom games" => "custom",
+        "Game streaming" => "stream",
+        "Collections" => "collection",
+        "Trophies" => "ach",
+        "Edit a shelf" => "edit",
+        "Hidden games" => "hide",
+        "Shelf" => "shelf",
+        "Console order" => "sort",
+        "Console tabs" => "grid",
+        "Tab look" => "look",
+        "Phone companion" => "phone",
+        "Kid mode" => "lock",
+        "RetroAchievements" => "ach",
+        "Emulators" => "controls",
+        "Steam" => "store",
+        "SteamGridDB" => "art",
+        "IGDB" => "database",
+        "ScreenScraper" => "scan",
+        "RomM" => "download",
+        "Back to the shelf" => "back",
+        "From" => match value {
+            "RetroAchievements" => "ach",
+            "Steam" => "store",
+            "RPCS3" => "disc",
+            _ => "grid",
+        },
+        _ => return None,
+    })
+}
+
+fn tab_icon(tab: &str) -> &'static str {
+    match tab {
+        "Library" => "library",
+        "Look" => "look",
+        "Sound" => "sound",
+        "Box art & media" => "media",
+        "Controls" => "controls",
+        "Shelf" => "shelf",
+        "Accounts" => "accounts",
+        _ => "system",
+    }
+}
 
 /// The interface's voices, by `ui.soundTheme` and name.
 const VOICES: [(&str, &str); 6] = [("aero", "Aero"), ("melody", "Melody"), ("musicbox", "Music box"), ("disc", "Disc-era"), ("handheld", "Handheld"), ("living", "Living room")];
@@ -705,6 +767,20 @@ impl Settings {
 
     /// The clock in the corner: whether the day is shown with the time, and whether the time counts 24 hours;
     /// None when it's off.
+    /// How the consoles' tabs along the top look: "badge" (the band their cases carry), "lettering" or "logo".
+    pub fn tab_look(&self) -> &'static str {
+        TAB_LOOKS.iter().find(|l| l.0 == self.text(&["ui", "tabLook"])).map_or("badge", |l| l.0)
+    }
+
+    /// A console's own logo, put in `themes\<console>\` beside the app (the Electron app's place for it).
+    pub fn console_logo(&self, id: &str) -> Option<PathBuf> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        let dir = self.app_root.join("themes").join(id);
+        ["png", "svg", "webp", "jpg"].iter().map(|e| dir.join(format!("logo.{e}"))).find(|f| f.is_file())
+    }
+
     pub fn clock(&self) -> Option<(bool, bool)> {
         let mode = self.text(&["ui", "clock"]);
         (mode != "off").then(|| (mode != "time", self.flag(&["ui", "clock24"], false)))
@@ -1560,6 +1636,15 @@ impl Settings {
                         "Which consoles have a tab along the top. A console without one keeps its games on Home, your shelves and in Find.",
                         Screen::ConsoleTabs,
                     ),
+                    {
+                        let at = TAB_LOOKS.iter().position(|l| l.0 == self.tab_look()).unwrap_or(0);
+                        Row::turning(
+                            "Tab look",
+                            TAB_LOOKS[at].1,
+                            "How the consoles' tabs look: the coloured band their cases carry, their names lettered as on the shelf, or your own logo where there's a logo.png (or .svg, .webp, .jpg) in themes\\<console>\\ beside RustyShelf. A console without a logo keeps its band.",
+                            cycle(&["ui", "tabLook"], TAB_LOOKS.iter().map(|l| json!(l.0)).collect(), at),
+                        )
+                    },
                 ],
             ),
             "Accounts" => ("Sign-ins and keys that add art, achievements and features.", rows_of(Screen::Accounts)),
@@ -3100,7 +3185,7 @@ pub fn input(
         }
         reshelve(&mut s, &mut lib, &mut cursor, &mut base, &mut re, &plays);
         if let Some(failed) = start_emulator(&mut s, &mut playing, time.elapsed_secs()).and_then(Result::err) {
-            toast.show(failed, time.elapsed_secs(), 8.0);
+            toast.show_with("warn", failed, time.elapsed_secs(), 8.0);
         }
         let now = time.elapsed_secs();
         // a panel over the shelf has the keys
@@ -3732,7 +3817,9 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                     r.spawn((Text::new(upper(&mv.lang, &t(bare(&row.label)))), font(700, 13.0), TextColor(S_FAINT)));
                     return;
                 }
-                let label = (Text::new(t(bare(&row.label))), font(500, 23.0), TextColor(if chosen { Color::WHITE } else { S_INK2 }));
+                let said = t(bare(&row.label));
+                let (sign, said) = mark(&said);
+                let label = (Text::new(said.to_string()), font(500, 23.0), TextColor(if chosen { Color::WHITE } else { S_INK2 }));
                 match mv.pics.get(i).cloned().flatten() {
                     Some(pic) => {
                         r.spawn(Node { align_items: AlignItems::Center, column_gap: dp(16.0), flex_shrink: 1.0, min_width: px(0), padding: UiRect::vertical(dp(8.0)), ..default() }).with_children(|l| {
@@ -3748,16 +3835,28 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                             l.spawn(label);
                         });
                     }
-                    None => {
-                        r.spawn(label);
-                    }
+                    None => match sign.or(row_icon(&row.label, &row.value).map(|i| (i, true))) {
+                        Some((icon, lit)) => {
+                            r.spawn(Node { align_items: AlignItems::Center, column_gap: dp(16.0), flex_shrink: 1.0, min_width: px(0), ..default() }).with_children(|l| {
+                                l.spawn(crate::icons::node(icon, if !lit { Tone::Dim } else if chosen || sign.is_some() { Tone::Lit } else { Tone::Dim }, dp(26.0)));
+                                l.spawn(label);
+                            });
+                        }
+                        None => {
+                            r.spawn(label);
+                        }
+                    },
                 }
                 r.spawn(Node { align_items: AlignItems::Center, column_gap: dp(12.0), flex_shrink: 0.0, ..default() }).with_children(|v| {
                     if row.step.is_some() && !toggle && chosen {
                         v.spawn((Text::new("‹"), font(500, 22.0), TextColor(S_DIM)));
                     }
+                    let (sign, value) = mark(&value);
+                    if let Some((icon, _)) = sign {
+                        v.spawn(crate::icons::node(icon, Tone::Accent, dp(22.0)));
+                    }
                     if !value.is_empty() {
-                        let mut shown = v.spawn((Text::new(value.clone()), font(if chosen && !toggle { 600 } else { 500 }, 21.0), TextColor(if chosen { S_INK } else { S_DIM })));
+                        let mut shown = v.spawn((Text::new(value.to_string()), font(if chosen && !toggle { 600 } else { 500 }, 21.0), TextColor(if chosen { S_INK } else { S_DIM })));
                         if let Some(dir) = mv.slid.filter(|_| chosen && !toggle) {
                             shown.insert((motion::ValueSlide(dir), UiTransform::default()));
                         }
@@ -3977,11 +4076,17 @@ pub fn draw(
                 right.spawn(Node { column_gap: dp(10.0), margin: UiRect::bottom(dp(26.0)), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|row| {
                     for chip in &chips {
                         row.spawn((
-                            Node { padding: UiRect::axes(dp(14.0), dp(6.0)), border: UiRect::all(px(1)), border_radius: BorderRadius::MAX, ..default() },
+                            Node { padding: UiRect::axes(dp(14.0), dp(6.0)), column_gap: dp(6.0), align_items: AlignItems::Center, border: UiRect::all(px(1)), border_radius: BorderRadius::MAX, ..default() },
                             BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.2)),
                             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
-                            children![(Text::new(chip.clone()), font(500, 17.0), TextColor(S_INK2))],
-                        ));
+                        ))
+                        .with_children(|c| {
+                            let (sign, said) = mark(chip);
+                            if let Some((icon, _)) = sign {
+                                c.spawn(crate::icons::node(icon, Tone::Accent, dp(18.0)));
+                            }
+                            c.spawn((Text::new(said.to_string()), font(500, 17.0), TextColor(S_INK2)));
+                        });
                     }
                 });
                 // Play, and Read the manual beside it, the first rows, as the big buttons
@@ -3999,9 +4104,12 @@ pub fn draw(
                             b.insert(BoxShadow(vec![ShadowStyle { color: color.with_alpha(0.6), x_offset: px(0), y_offset: dp(12.0), spread_radius: dp(-6.0), blur_radius: dp(40.0) }]));
                         }
                         b.with_children(|b| {
-                            if play {
-                                b.spawn((Text::new("▶"), font(700, 24.0), TextColor(Color::WHITE)));
-                            }
+                            let icon = match row.label.as_str() {
+                                "Play" => "resume",
+                                "Install" => "download",
+                                _ => "man",
+                            };
+                            b.spawn(crate::icons::node(icon, if play && on { Tone::Dark } else { Tone::Lit }, dp(30.0)));
                             b.spawn((Text::new(t(&row.label)), font(700, 28.0), TextColor(Color::WHITE)));
                         });
                     }
@@ -4101,7 +4209,10 @@ pub fn draw(
                         for (i, name) in TABS.iter().enumerate() {
                             let on = i == s.tab % TABS.len();
                             top.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: dp(8.0), padding: UiRect::top(dp(12.0)), ..default() }).with_children(|it| {
-                                it.spawn((Text::new(t(name)), font(if on { 700 } else { 500 }, 22.0), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
+                                it.spawn(Node { align_items: AlignItems::Center, column_gap: dp(10.0), ..default() }).with_children(|w| {
+                                    w.spawn(crate::icons::node(tab_icon(name), if on { Tone::Accent } else { Tone::Dim }, dp(24.0)));
+                                    w.spawn((Text::new(t(name)), font(if on { 700 } else { 500 }, 22.0), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
+                                });
                                 it.spawn((Node { width: percent(100), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(if on { S_ACC } else { Color::NONE })));
                             });
                         }
@@ -4156,6 +4267,19 @@ pub fn draw(
                         BorderColor::all(crate::style::GLASS_EDGE),
                     ))
                     .with_children(|glass| {
+                        if page.rows.is_empty() {
+                            let icon = match screen {
+                                Some(Screen::Hidden) => "hide",
+                                Some(Screen::Collections | Screen::GameCollections) => "collection",
+                                Some(Screen::Trophies | Screen::Achievements) => "ach",
+                                Some(Screen::Manuals) => "man",
+                                _ => "empty",
+                            };
+                            glass.spawn(Node { flex_grow: 1.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() }).with_children(|e| {
+                                let (n, img) = crate::icons::node(icon, Tone::Dim, dp(120.0));
+                                e.spawn((n, img.with_color(Color::srgba(1.0, 1.0, 1.0, 0.35))));
+                            });
+                        }
                         row_list(glass, &page, 0, at, 1100.0, &font, &t, &mv);
                     });
                 });

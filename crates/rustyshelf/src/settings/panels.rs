@@ -8,6 +8,7 @@
 
 use super::*;
 use bevy::color::Mix;
+use crate::icons::{self, Tone};
 
 use crate::motion::{self, Ease, FADE, PANEL};
 
@@ -785,13 +786,14 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                     list.spawn(Node { column_gap: px(8), padding: UiRect::bottom(px(14)), ..default() }).with_children(|acts| {
                                         for (j, a) in s.acts().iter().enumerate() {
                                             let on = lit && j == s.panels.act;
-                                            let (sign, label) = match *a {
-                                                "fav" => ("♥", if fav { "Favorited" } else { "Favorite" }),
-                                                "det" => ("≡", "Details"),
-                                                "isp" => ("◈", "Inspect"),
-                                                "man" => ("☰", "Manual"),
-                                                "art" => ("▣", "Box art"),
-                                                _ => ("⊘", "Hide"),
+                                            let label = match *a {
+                                                "fav" if fav => "Favorited",
+                                                "fav" => "Favorite",
+                                                "det" => "Details",
+                                                "isp" => "Inspect",
+                                                "man" => "Manual",
+                                                "art" => "Box art",
+                                                _ => "Hide",
                                             };
                                             let mut tile = acts.spawn((
                                                 Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(7), padding: UiRect::new(px(0), px(0), px(12), px(10)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(16)), ..default() },
@@ -802,8 +804,8 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                                 tile.insert((UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: crate::style::ACCENT.with_alpha(0.55), x_offset: px(0), y_offset: px(8), spread_radius: px(-10), blur_radius: px(30) }])));
                                             }
                                             tile.with_children(|tl| {
-                                                let colour = if *a == "fav" && fav { Color::srgb(1.0, 0.36, 0.54) } else if on { DARK } else { INK };
-                                                tl.spawn((Text::new(sign), TextFont::from_font_size(bevy::text::FontSize::Px(20.0)).with_font(face.0.clone()), TextColor(colour)));
+                                                let tone = if *a == "fav" && fav { Tone::Accent } else if on { Tone::Lit } else { Tone::Ink };
+                                                tl.spawn(icons::node(a, tone, px(24)));
                                                 tl.spawn(text(t(label), 400, 12.0, if on { DARK } else { DIM }));
                                             });
                                         }
@@ -832,7 +834,18 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                 let soft = Tinted { off: DIM, on: DIM, fill: false };
                                 let covered = s.panels.covered.get(i).copied().unwrap_or(if lit { 1.0 } else { 0.0 });
                                 let shade = |c: Tinted| (TextColor(c.off.mix(&c.on, covered)), c);
+                                let sign = match row {
+                                    QRow::Find => "find",
+                                    QRow::Volume if s.panel_volume() <= 0.0 => "mute",
+                                    QRow::Volume => "volume",
+                                    QRow::Sort => "sort",
+                                    QRow::Trophies => "ach",
+                                    QRow::Updates => "update",
+                                    QRow::Settings => "settings",
+                                    _ => "power",
+                                };
                                 line.with_children(|l| {
+                                    l.spawn(icons::node(sign, if lit { Tone::Lit } else { Tone::Dim }, px(20)));
                                     l.spawn((words(t(label), 500, 15.0), shade(ink), TextLayout::no_wrap(), Node { flex_shrink: 0.0, ..default() }));
                                     if *row == QRow::Volume {
                                         let v = (s.panel_volume() * 100.0).round() as i32;
@@ -857,10 +870,10 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                             for (ci, (v, label)) in chips.iter().enumerate() {
                                                 let on = li == s.panels.line && ci == s.panels.chip;
                                                 let (sign, hot) = match v.as_str() {
-                                                    "quit" => ("✕", false),
-                                                    "sleep" => ("☾", false),
-                                                    "restart" => ("↻", true),
-                                                    _ => ("◉", true),
+                                                    "quit" => ("quitapp", false),
+                                                    "sleep" => ("sleep", false),
+                                                    "restart" => ("restart", true),
+                                                    _ => ("power", true),
                                                 };
                                                 let warm = Color::srgb(1.0, 0.55, 0.5);
                                                 let fill = match (on, hot) {
@@ -878,8 +891,14 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                                     tile.insert(BoxShadow(vec![ShadowStyle { color: fill.with_alpha(0.35), x_offset: px(0), y_offset: px(6), spread_radius: px(-10), blur_radius: px(16) }]));
                                                 }
                                                 tile.with_children(|tl| {
-                                                    let sign_ink = if on && hot { crate::style::ON_PAPER } else if on { DARK } else if hot { warm.with_alpha(0.85) } else { DIM };
-                                                    tl.spawn((Text::new(sign), TextFont::from_font_size(bevy::text::FontSize::Px(17.0)).with_font(face.0.clone()), TextColor(sign_ink)));
+                                                    let (mut n, mut img) = icons::node(sign, if on && hot { Tone::Dark } else if on { Tone::Lit } else { Tone::Ink }, px(20));
+                                                    n.flex_shrink = 0.0;
+                                                    if hot && !on {
+                                                        img.color = warm.with_alpha(0.9);
+                                                    } else if !on {
+                                                        img.color = DIM;
+                                                    }
+                                                    tl.spawn((n, img));
                                                     tl.spawn((text(t(label), 500, 14.0, if on && hot { crate::style::ON_PAPER } else { INK }), TextLayout::no_wrap()));
                                                 });
                                             }

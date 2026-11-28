@@ -317,7 +317,7 @@ pub fn navigate(
     if let Some(d) = playing.romm.as_ref().filter(|_| keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Backspace) || pads.iter().any(|p| p.just_pressed(settings.confirm().1))) {
         // the part is kept for a resume
         d.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-        toast.show("Stopping the download…", time.elapsed_secs(), 3.0);
+        toast.show_with("download", "Stopping the download…", time.elapsed_secs(), 3.0);
         return;
     }
     if keys.just_pressed(KeyCode::Escape) && !asked && playing.watched.is_none() && playing.title.is_none() {
@@ -339,7 +339,7 @@ pub fn navigate(
     // held on the shelf, the quit combo closes RustyShelf
     if combo.as_deref().is_some_and(|c| padwatch::held_here(&mut held, &pads, padwatch::mask(c), time.elapsed().as_millis() as u64)) {
         if settings.kid_on() {
-            toast.show(KID_SAYS, time.elapsed_secs(), 3.0);
+            toast.show_with("lock", KID_SAYS, time.elapsed_secs(), 3.0);
         } else {
             exit.write(AppExit::Success);
         }
@@ -439,7 +439,7 @@ pub fn navigate(
         let on = settings.toggle_favorite(&g.id);
         sounds.play(if on { "toast" } else { "back" }, 1);
         rumble.pulse(0.0, 0.3, 70);
-        toast.show(if on { format!("♥ {} added to favorites", g.title) } else { format!("Removed {} from favorites", g.title) }, now, 3.0);
+        toast.show_with("fav", if on { format!("{} added to favorites", g.title) } else { format!("Removed {} from favorites", g.title) }, now, 3.0);
     }
     // X hides the chosen game, and U soon after puts it back (MicaelTek's quick hide, from their boxshelf-source
     // fork). On the pad it's the left face button held; a tap of it puts the game back just after, else opens Details.
@@ -457,7 +457,7 @@ pub fn navigate(
         if x_tap || keys.just_pressed(KeyCode::KeyU) {
             settings.toggle_hidden(&id);
             sounds.play("toast", 1);
-            toast.show(format!("{title} is back on the shelf"), now, 3.0);
+            toast.show_with("show", format!("{title} is back on the shelf"), now, 3.0);
         } else {
             repeat.undo = Some((id, title, at));
         }
@@ -467,12 +467,12 @@ pub fn navigate(
     if keys.just_pressed(KeyCode::KeyX) || x_held {
         let undo_key = if x_held { settings.cap("sq") } else { "U" };
         if settings.kid_on() {
-            toast.show(KID_SAYS, now, 3.0);
+            toast.show_with("lock", KID_SAYS, now, 3.0);
         } else if let Some(g) = shelf.games.get(cursor.game).filter(|g| tile(g).is_none()) {
             settings.toggle_hidden(&g.id);
             sounds.play("back", 1);
             rumble.pulse(0.0, 0.3, 70);
-            toast.show(format!("⊘ {} hidden · {undo_key} to undo", g.title), now, UNDO);
+            toast.show_with("hide", format!("{} hidden · {undo_key} to undo", g.title), now, UNDO);
             repeat.undo = Some((g.id.clone(), g.title.clone(), now));
         }
     }
@@ -550,11 +550,11 @@ pub fn navigate(
             }
             Ok(()) => {
                 plays.0.touch(&g.id);
-                toast.show(format!("{} is starting in Steam.", g.title), now, 5.0);
+                toast.show_with("resume", format!("{} is starting in Steam.", g.title), now, 5.0);
             }
             Err(e) => {
                 sounds.play("error", 1);
-                toast.show(e.to_string(), now, 5.0);
+                toast.show_with("warn", e.to_string(), now, 5.0);
             }
         },
         // a PC game's launch is counted, its time isn't
@@ -572,7 +572,7 @@ pub fn navigate(
                 })
             });
             if pc.source == "epic" {
-                toast.show("Getting the game ready with Epic…", now, 6.0);
+                toast.show_with("download", "Getting the game ready with Epic…", now, 6.0);
             }
             playing.title = Some(g.title.clone());
             playing.id = g.id.clone();
@@ -581,10 +581,10 @@ pub fn navigate(
         }
         // owned but not installed: Steam's install dialog, or Playnite, which runs its store's installer
         (_, Source::Pc(pc)) if pc.source == "playnite" => match launch::launch_pc(pc) {
-            Ok(_) => toast.show(format!("Installing {} through {}…", g.title, if pc.store == "steam" { "Steam" } else { "Playnite" }), now, 6.0),
+            Ok(_) => toast.show_with("download", format!("Installing {} through {}…", g.title, if pc.store == "steam" { "Steam" } else { "Playnite" }), now, 6.0),
             Err(e) => {
                 sounds.play("error", 1);
-                toast.show(e.to_string(), now, 6.0);
+                toast.show_with("warn", e.to_string(), now, 6.0);
             }
         },
         (_, Source::Pc(pc)) => match launch::launch_pc_with(pc, &l.config, &l.app_root) {
@@ -629,18 +629,18 @@ pub fn navigate(
             // its store starts it and looks after it
             Ok((None, _)) => {
                 plays.0.touch(&g.id);
-                toast.show(format!("{} is starting in {}.", g.title, crate::hud::source_name(pc)), now, 5.0);
+                toast.show_with("resume", format!("{} is starting in {}.", g.title, crate::hud::source_name(pc)), now, 5.0);
             }
             Err(e) => {
                 sounds.play("error", 1);
-                toast.show(e.to_string(), now, 6.0);
+                toast.show_with("warn", e.to_string(), now, 6.0);
             }
         },
         // Android: the console's emulator app, handed the game as the app wants it
         #[cfg(target_os = "android")]
         (ShelfKind::Console { console, config }, Source::Rom) => {
             crate::android_saf::start(console, config, g);
-            toast.show(format!("Starting {}…", g.title), now, 3.0);
+            toast.show_with("resume", format!("Starting {}…", g.title), now, 3.0);
         }
         #[cfg(not(target_os = "android"))]
         (ShelfKind::Console { console, config }, Source::Rom) => {
@@ -714,7 +714,7 @@ pub fn navigate(
             }
             Err(e) => {
                 sounds.play("error", 1);
-                toast.show(e.to_string(), now, 6.0);
+                toast.show_with("warn", e.to_string(), now, 6.0);
             }
         },
         (ShelfKind::Pc | ShelfKind::Apps | ShelfKind::Mixed, Source::Rom) | (_, Source::Tile(_)) => {}
@@ -868,7 +868,7 @@ pub fn watch_game(
                     over = true;
                 }
                 Event::Timeout => {
-                    toast.show(format!("{title} didn't show up. If it's still starting, {} has it now.", w.store), now, 8.0);
+                    toast.show_with("warn", format!("{title} didn't show up. If it's still starting, {} has it now.", w.store), now, 8.0);
                     over = true;
                 }
                 Event::Forced(_) => warn!("{title} didn't close when asked: ended"),
@@ -882,7 +882,7 @@ pub fn watch_game(
             info!("Closing {title}");
             let _ = w.close.send(CLOSE_WAIT_MS);
             p.closing = Some(f32::INFINITY);
-            toast.show(format!("Closing {title}…"), now, 4.0);
+            toast.show_with("quit", format!("Closing {title}…"), now, 4.0);
         }
         return;
     }
@@ -913,7 +913,7 @@ pub fn watch_game(
         Some(Ok(Err(e))) => {
             warn!("{title}: {e}");
             sounds.play("error", 1);
-            toast.show(e.to_string(), now, 6.0);
+            toast.show_with("warn", e.to_string(), now, 6.0);
             *playing = Playing::default();
         }
         Some(Err(TryRecvError::Disconnected)) => *playing = Playing::default(),
@@ -930,7 +930,7 @@ pub fn watch_game(
                     launch::close_program(pid, false);
                 }
                 playing.closing = Some(now + if playing.app { APP_CLOSE_WAIT } else { CLOSE_WAIT });
-                toast.show(format!("Closing {title}…"), now, 4.0);
+                toast.show_with("quit", format!("Closing {title}…"), now, 4.0);
             }
             // a "really quit?" question (or anything else) is holding it open
             Some(by) if now >= by => {
@@ -956,7 +956,7 @@ pub fn watch_game(
     let rocket_said = playing.rocket.zip(emulator.as_ref()).map(|(at, e)| rustyshelf_core::rocket::last_error(std::path::Path::new(&e.exe), at)).filter(|e| !e.is_empty());
     if let Some(err) = rocket_said {
         warn!("RocketLauncher said: {err}");
-        toast.show(format!("RocketLauncher: {err}"), now, 10.0);
+        toast.show_with("warn", format!("RocketLauncher: {err}"), now, 10.0);
     } else if let Some(e) = emulator.as_ref().filter(|_| playing.rocket.is_none()) {
         let (console, exe) = (e.console.clone(), e.exe.clone());
         std::thread::spawn(move || emucfg::after_exit(&console, &exe, &paths::env_var));
@@ -965,7 +965,7 @@ pub fn watch_game(
         Some((emulator, at)) if now - at < QUICK_EXIT => {
             plays.0.undo();
             let code = code.filter(|c| *c != 0).map(|c| format!(" (code {c})")).unwrap_or_default();
-            toast.show(format!("{emulator} closed right away{code}. Open {emulator} on its own to check its setup: a missing BIOS, keys or firmware is the usual cause."), now, 12.0);
+            toast.show_with("warn", format!("{emulator} closed right away{code}. Open {emulator} on its own to check its setup: a missing BIOS, keys or firmware is the usual cause."), now, 12.0);
         }
         _ => plays.0.end(),
     }

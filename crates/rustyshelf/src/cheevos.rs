@@ -66,7 +66,7 @@ pub fn run(
             }
             Answer::Unlocked(Ok(list)) if !list.is_empty() => {
                 let names: Vec<&str> = list.iter().filter_map(|a| a["title"].as_str()).take(3).collect();
-                toast.show(format!("{} achievement{} unlocked: {}{}", list.len(), plural_s(list.len()), names.join(", "), if list.len() > names.len() { "…" } else { "" }), now, 8.0);
+                toast.show_with("ach", format!("{} achievement{} unlocked: {}{}", list.len(), plural_s(list.len()), names.join(", "), if list.len() > names.len() { "…" } else { "" }), now, 8.0);
                 // the shelves' marks are out of date now
                 c.shelves.clear();
             }

@@ -163,8 +163,22 @@ impl Editing {
                                 if chosen {
                                     k.insert(lit());
                                 }
+                                k.insert(Node { width: dp(wide), height: dp(76.0), column_gap: dp(10.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(dp(2.0)), border_radius: BorderRadius::all(dp(14.0)), ..default() });
+                                let icon = match key.as_str() {
+                                    "⌫" => Some("erase"),
+                                    "Shift" => Some("shift"),
+                                    "Space" => Some("space"),
+                                    "Done" => Some("check"),
+                                    "Cancel" => Some("quitapp"),
+                                    _ => None,
+                                };
                                 k.with_children(|k| {
-                                    k.spawn((Text::new(key.clone()), font(600, 26.0), TextColor(if chosen { Color::WHITE } else if on { S_ACC2 } else { S_INK2 })));
+                                    if let Some(icon) = icon {
+                                        k.spawn(crate::icons::node(icon, if chosen { Tone::Lit } else if on { Tone::Accent } else { Tone::Ink }, dp(28.0)));
+                                    }
+                                    if key != "⌫" {
+                                        k.spawn((Text::new(key.clone()), font(600, 26.0), TextColor(if chosen { Color::WHITE } else if on { S_ACC2 } else { S_INK2 })));
+                                    }
                                 });
                             }
                         });

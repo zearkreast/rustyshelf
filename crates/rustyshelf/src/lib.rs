@@ -20,6 +20,7 @@ mod frames;
 mod motion;
 mod home;
 mod hud;
+mod icons;
 mod idle;
 mod loading;
 mod music;
@@ -155,7 +156,7 @@ pub fn run() {
         .init_resource::<coverpick::BoxMaker>()
         .add_plugins((music::plugin, frames::plugin))
         .add_systems(Last, settings_on_disk)
-        .add_systems(Startup, (shelf::setup, hud::setup, boot::setup, home::setup, reader::setup, phone::setup, idle::setup, card::setup, tour::setup, wiimote::setup, deck::log_start).chain())
+        .add_systems(Startup, (icons::draw_all, shelf::setup, hud::setup, boot::setup, home::setup, reader::setup, phone::setup, idle::setup, card::setup, tour::setup, wiimote::setup, deck::log_start).chain())
         .init_resource::<background::Background>()
         .add_systems(Update, (appicon::set, background::run, rumble::send, place::keep, settings::apply_scale))
         .add_systems(PostUpdate, (settings::motion::measure, (settings::panels::measure, settings::panels::tint).chain(), coverpick::scroll, tour::measure.after(bevy::transform::TransformSystems::Propagate)).after(bevy::ui::UiSystems::Layout))

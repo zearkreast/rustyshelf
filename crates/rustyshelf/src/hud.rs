@@ -67,19 +67,36 @@ pub struct Hints;
 pub struct Info;
 #[derive(Component)]
 pub struct NoticePill;
+#[derive(Component)]
+pub struct NoticeIcon;
+/// A part of a tab in its full colour (its text's, its fill's or its picture's); a tab not chosen shows it faded.
+#[derive(Component)]
+pub enum Faded {
+    Text(Color),
+    Fill(Color),
+    Picture(Color),
+}
 
 /// A message shown for a few seconds (a game that didn't start).
 #[derive(Resource, Default)]
 pub struct Toast {
     pub text: String,
     pub until: f32,
+    /// the icon before it (`crate::icons`), empty for none
+    pub icon: &'static str,
 }
 
 impl Toast {
     /// Shows `text` for `secs` seconds from `now`.
     pub fn show(&mut self, text: impl Into<String>, now: f32, secs: f32) {
+        self.show_with("", text, now, secs);
+    }
+
+    /// Shows `text` after an icon.
+    pub fn show_with(&mut self, icon: &'static str, text: impl Into<String>, now: f32, secs: f32) {
         self.text = text.into();
         self.until = now + secs;
+        self.icon = icon;
     }
 }
 
@@ -177,9 +194,9 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
                 Node { position_type: PositionType::Absolute, top: px(22), width: percent(100), justify_content: JustifyContent::Center, ..default() },
                 children![(
                     NoticePill,
-                    Node { padding: UiRect::axes(px(16), px(9)), border_radius: BorderRadius::MAX, display: Display::None, ..default() },
+                    Node { padding: UiRect::axes(px(16), px(9)), column_gap: px(8), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, display: Display::None, ..default() },
                     BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.95)),
-                    children![text(Line::Notice, 600, 13.0, ON_PAPER, 0.0)],
+                    children![(NoticeIcon, Node { width: px(18), height: px(18), display: Display::None, ..default() }, ImageNode::default()), text(Line::Notice, 600, 13.0, ON_PAPER, 0.0)],
                 )]
             ),
             // the chosen game, under its case
@@ -339,7 +356,7 @@ pub fn update(
     mut lines: Query<(&mut Text, &mut TextFont, &Line)>,
     mut info: Query<(&mut Node, &mut Visibility), (With<Info>, Without<NoticePill>)>,
     mut pill: Query<&mut Node, (With<NoticePill>, Without<Info>)>,
-    (picker, inspect): (Res<crate::coverpick::CoverPick>, Res<crate::shelf::Inspect>),
+    (picker, inspect, mut sign): (Res<crate::coverpick::CoverPick>, Res<crate::shelf::Inspect>, Query<(&mut Node, &mut ImageNode), (With<NoticeIcon>, Without<NoticePill>, Without<Info>)>),
 ) {
     let [mut tag, mut count, mut counter, mut title, mut note] = [const { String::new() }; 5];
     let mut under: Vec<String> = Vec::new();
@@ -387,11 +404,24 @@ pub fn update(
             }
         }
     }
+    let mut icon = "";
     if let Some(p) = &playing.title {
         note = if playing.is_starting() { format!("Starting {p}…") } else { format!("Playing {p}. The shelf comes back when it closes.") };
+        icon = "resume";
     }
     if time.elapsed_secs() < toast.until {
         note = toast.text.clone();
+        icon = toast.icon;
+    }
+    if let Ok((mut node, mut img)) = sign.single_mut() {
+        let want = if icon.is_empty() { Display::None } else { Display::Flex };
+        if node.display != want {
+            node.display = want;
+        }
+        let h = crate::icons::get(icon, crate::icons::Tone::Dark);
+        if img.image != h {
+            img.image = h;
+        }
     }
     // (the quick menu lies over the top right corner)
     let (date, hour) = match settings.clock().filter(|_| !settings.panels.is_open()) {
@@ -497,15 +527,16 @@ pub fn top(
     mut word: Query<(&mut ImageNode, &mut Node), With<Word>>,
     lit: Res<crate::shelf::Lit>,
     mut tabs: Query<(Entity, &mut BackgroundColor, &mut BorderColor), (With<Tabs>, Without<Tab>)>,
-    mut tab: Query<(&Tab, &mut BorderColor, &Children)>,
-    mut ink: Query<&mut TextColor>,
+    mut tab: Query<(Entity, &Tab, &mut BorderColor)>,
+    (mut faded, below, settings): (Query<(&Faded, Option<&mut TextColor>, Option<&mut BackgroundColor>, Option<&mut ImageNode>), (Without<Tabs>, Without<Word>)>, Query<&Children>, Res<crate::settings::Settings>),
     mut shown: Local<(String, String)>,
+    mut logos: Local<std::collections::HashMap<String, Option<Handle<Image>>>>,
     mut marks: ResMut<Wordmarks>,
 ) {
-    let (names, id, name): (Vec<String>, String, String) = match &lib.0 {
+    let (shelves, id, name): (Vec<(String, String)>, String, String) = match &lib.0 {
         LibraryState::Ready(l) if !l.shelves.is_empty() => {
             let shelf = &l.shelves[cursor.shelf.min(l.shelves.len() - 1)];
-            (l.shelves.iter().map(|s| s.name.clone()).collect(), shelf.id.clone(), shelf.name.clone())
+            (l.shelves.iter().map(|s| (s.id.clone(), s.name.clone())).collect(), shelf.id.clone(), shelf.name.clone())
         }
         _ => Default::default(),
     };
@@ -542,19 +573,61 @@ pub fn top(
             }
         }
     }
-    let all = names.join("\u{1}");
+    let look = settings.tab_look();
+    // a lettered tab is drawn once its shelf's lettering is painted
+    let painted = if look == "lettering" { marks.made.len() } else { 0 };
+    let all = format!("{look}\u{2}{painted}\u{2}{}", shelves.iter().map(|s| format!("{}\u{3}{}", s.0, s.1)).collect::<Vec<_>>().join("\u{1}"));
     if shown.1 != all {
         shown.1 = all;
+        if look == "logo" {
+            for (sid, _) in &shelves {
+                logos.entry(sid.clone()).or_insert_with(|| settings.console_logo(sid).and_then(|f| logo_picture(&f)).map(|(w, h, px)| images.add(to_image(w, h, px))));
+            }
+        }
         if let Ok((bar, ..)) = tabs.single() {
             commands.entity(bar).despawn_related::<Children>().with_children(|b| {
-                for (i, name) in names.iter().enumerate() {
+                for (i, (sid, name)) in shelves.iter().enumerate() {
+                    let console = rustyshelf_core::systems::systems().console(sid).is_some();
                     b.spawn((
                         Tab(i),
-                        Node { padding: UiRect::new(px(12), px(12), px(6), px(4)), margin: UiRect::horizontal(px(2)), border: UiRect::bottom(px(3)), flex_shrink: 0.0, ..default() },
+                        Node { padding: UiRect::new(px(10), px(10), px(5), px(4)), margin: UiRect::horizontal(px(2)), border: UiRect::bottom(px(3)), column_gap: px(6), align_items: AlignItems::Center, flex_shrink: 0.0, ..default() },
                         BackgroundColor(Color::NONE),
                         BorderColor::all(Color::NONE),
-                        children![(Text::new(name.clone()), mona.font(600, 12.0), TextColor(INK_DIM))],
-                    ));
+                    ))
+                    .with_children(|t| {
+                        if !console {
+                            t.spawn((Faded::Picture(Color::WHITE), crate::icons::node(shelf_icon(sid), crate::icons::Tone::Ink, px(14))));
+                            t.spawn((Faded::Text(INK), Text::new(name.clone()), mona.font(600, 12.0), TextColor(INK_DIM)));
+                            return;
+                        }
+                        if let Some(Some(logo)) = logos.get(sid).filter(|_| look == "logo") {
+                            let size = images.get(logo).map_or(Vec2::ONE, |i| i.size().as_vec2());
+                            t.spawn((Faded::Picture(Color::WHITE), Node { height: px(18), width: px(18.0 * size.x / size.y.max(1.0)), ..default() }, ImageNode::new(logo.clone())));
+                            return;
+                        }
+                        if look == "lettering" {
+                            let key = marks.want(sid, name, stage.w);
+                            if let Some((h, size)) = marks.made.get(&key).and_then(|h| Some((h.clone(), images.get(h)?.size().as_vec2()))) {
+                                // the painting has room round the letters for their glow
+                                let tall = 22.0;
+                                t.spawn((Faded::Picture(Color::WHITE), Node { height: px(tall), width: px(tall * size.x / size.y.max(1.0)), margin: UiRect::vertical(px(-4)), ..default() }, ImageNode::new(h)));
+                                return;
+                            }
+                        }
+                        let look = rustyshelf_core::looks::look(sid);
+                        let colour = |c: [f32; 4]| Color::srgba(c[0], c[1], c[2], c[3]);
+                        match look.band.as_ref().or(look.spine_band.as_ref()) {
+                            Some(band) => {
+                                t.spawn((Faded::Fill(colour(band.bg)), Node { padding: UiRect::axes(px(7), px(3)), border_radius: BorderRadius::all(px(4)), ..default() }, BackgroundColor(colour(band.bg))))
+                                    .with_children(|c| {
+                                        c.spawn((Faded::Text(colour(band.fg)), Text::new(band.label.to_uppercase()), mona.font(800, 10.0), TextColor(colour(band.fg)), LetterSpacing::Px(0.6)));
+                                    });
+                            }
+                            None => {
+                                t.spawn((Faded::Text(INK), Text::new(name.clone()), mona.font(600, 12.0), TextColor(INK_DIM)));
+                            }
+                        }
+                    });
                 }
             });
         }
@@ -572,21 +645,59 @@ pub fn top(
             *border = BorderColor::all(edge);
         }
     }
-    for (t, mut line, children) in &mut tab {
+    for (e, t, mut line) in &mut tab {
         let on = t.0 == cursor.shelf;
         let want = if on { crate::style::ACCENT } else { Color::NONE };
         if line.bottom != want {
             *line = BorderColor::all(want);
         }
-        for child in children.iter() {
-            if let Ok(mut ink) = ink.get_mut(child) {
-                let want = if on { INK } else { INK_DIM };
-                if ink.0 != want {
-                    ink.0 = want;
+        for part in below.iter_descendants(e) {
+            let Ok((faded, text, back, image)) = faded.get_mut(part) else { continue };
+            let fade = |full: &Color| if on { *full } else { full.with_alpha(full.alpha() * 0.35) };
+            match faded {
+                Faded::Text(full) => {
+                    if let Some(mut c) = text.filter(|c| c.0 != fade(full)) {
+                        c.0 = fade(full);
+                    }
+                }
+                Faded::Fill(full) => {
+                    if let Some(mut c) = back.filter(|c| c.0 != fade(full)) {
+                        c.0 = fade(full);
+                    }
+                }
+                Faded::Picture(full) => {
+                    if let Some(mut c) = image.filter(|c| c.color != fade(full)) {
+                        c.color = fade(full);
+                    }
                 }
             }
         }
     }
+}
+
+/// The icon of a shelf that isn't a console's.
+fn shelf_icon(id: &str) -> &'static str {
+    match id {
+        "home" => "home",
+        "all" => "grid",
+        "favorites" => "fav",
+        "pc" => "pc",
+        "custom" => "custom",
+        "ports" => "ports",
+        "media" => "tv",
+        "streaming" | "moonlight" => "stream",
+        _ => "collection",
+    }
+}
+
+/// A logo file as (width, height, RGBA), 64px tall at most.
+fn logo_picture(f: &std::path::Path) -> Option<(u32, u32, Vec<u8>)> {
+    if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
+        let text = std::fs::read_to_string(f).ok()?;
+        let p = rustyshelf_core::cssbg::svg(&text, 256, 64)?;
+        return Some((p.width, p.height, p.rgba));
+    }
+    crate::loading::decode(f, 64)
 }
 
 /// A key's caps and what it does: large in the pill, small and quiet beside it.

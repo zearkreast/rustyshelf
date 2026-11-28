@@ -475,7 +475,7 @@ pub fn run(
                 covers.forget(&path);
                 sounds.play("toast", 1);
                 if pick.batch.is_none() {
-                    toast.show(format!("New cover for {}", open.ask.title), now, 4.0);
+                    toast.show_with("art", format!("New cover for {}", open.ask.title), now, 4.0);
                 }
                 (pick.reload, pick.open, pick.after) = (true, None, Some(After::Settled { counted: true }));
                 return;
@@ -556,7 +556,7 @@ pub fn run(
                     }
                     sounds.play("toast", 1);
                     if pick.batch.is_none() {
-                        toast.show(format!("{} is back on its automatic cover", ask.title), now, 4.0);
+                        toast.show_with("art", format!("{} is back on its automatic cover", ask.title), now, 4.0);
                     }
                     (pick.reload, pick.open, pick.after) = (true, None, Some(After::Settled { counted: false }));
                     return;

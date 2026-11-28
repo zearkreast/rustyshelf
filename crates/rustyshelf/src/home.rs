@@ -94,7 +94,8 @@ pub struct Home {
     wall: f64,
     reopen_at: Option<f32>,
     cover: Option<Handle<Image>>,
-    icons: HashMap<&'static str, Handle<Image>>,
+    /// each icon at rest and chosen
+    icons: HashMap<(&'static str, bool), Handle<Image>>,
     /// the minute the panel's clock shows
     minute: u32,
     ach: Option<Ach>,
@@ -115,37 +116,18 @@ pub struct Panel;
 #[derive(Component)]
 pub struct HoldBar;
 
-// (renderer/home.js ICON, keep in sync) a 24 by 24 drawing each; `true`: filled, not stroked
-const ICONS: [(&str, &str, bool); 13] = [
-    ("resume", "M8 5.5v13l11-6.5z", true),
-    ("save", "M12 4v10m0 0-4-4m4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3", false),
-    ("load", "M12 15V5m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3", false),
-    ("shot", "M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.3-2h5l1.3 2h1.7A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5zM12 9.1a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z", false),
-    ("quit", "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10", false),
-    ("power", "M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0", false),
-    ("shelfhome", "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z", false),
-    (
-        "settings",
-        "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM19.4 13.5l1.6 1.2-1.8 3.1-1.9-.6a7.4 7.4 0 0 1-1.6.9L15.3 20h-3.6l-.4-1.9a7.4 7.4 0 0 1-1.6-.9l-1.9.6-1.8-3.1 1.6-1.2a7 7 0 0 1 0-1.9L6 10.4l1.8-3.1 1.9.6c.5-.4 1-.7 1.6-.9L11.7 5h3.6l.4 1.9c.6.2 1.1.5 1.6.9l1.9-.6 1.8 3.1-1.6 1.2a7 7 0 0 1 0 1.9z",
-        false,
-    ),
-    ("sleep", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z", false),
-    ("restart", "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", false),
-    ("quitapp", "M6 6l12 12M18 6L6 18", false),
-    ("back", "M15 5l-7 7 7 7", false),
-    ("ach", "M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3.5 4.5M16 6h3a3 3 0 0 1-3.5 4.5M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z", false),
-];
-
 fn icon_of(id: &str) -> &str {
-    if id == "shutdown" { "power" } else { id }
+    match id {
+        "shutdown" => "power",
+        "shelfhome" => "home",
+        other => other,
+    }
 }
 
 pub fn setup(mut commands: Commands, mut home: ResMut<Home>, mut images: ResMut<Assets<Image>>) {
-    for (id, path, filled) in ICONS {
-        let paint = if filled { r##"fill="#fff""## } else { r##"fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round""## };
-        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" {paint}/></svg>"#);
-        if let Some(p) = rustyshelf_core::cssbg::svg(&svg, 48, 48) {
-            home.icons.insert(id, images.add(to_image(p.width, p.height, p.rgba)));
+    for id in ["resume", "save", "load", "shot", "quit", "power", "home", "settings", "sleep", "restart", "quitapp", "back", "ach"] {
+        for (sel, tone) in [(false, crate::icons::Tone::Dim), (true, crate::icons::Tone::Dark)] {
+            home.icons.insert((id, sel), crate::icons::get(id, tone));
         }
     }
     // the game behind is dimmed: darker toward the left, where the panel is (the page's black of .25 to .6, as
@@ -432,7 +414,7 @@ pub fn run(
                     }
                 }
                 "settings" => settings.open_root(),
-                "restart" | "shutdown" | "quitapp" if settings.kid_on() => toast.show(crate::play::KID_SAYS, now, 3.0),
+                "restart" | "shutdown" | "quitapp" if settings.kid_on() => toast.show_with("lock", crate::play::KID_SAYS, now, 3.0),
                 "sleep" | "restart" | "shutdown" => padwatch::power(match action.as_str() {
                     "sleep" => "sleep",
                     "restart" => "restart",
@@ -605,7 +587,11 @@ pub fn draw(
                         let (on, earned) = (i == sel, a["earned"] == true);
                         let ink = if on { DARK } else if earned { INK } else { DIM };
                         v.spawn((Node { align_items: AlignItems::Center, column_gap: px(12), padding: UiRect::axes(px(14), px(8)), border_radius: BorderRadius::all(px(10)), ..default() }, BackgroundColor(if on { Color::srgba(1.0, 1.0, 1.0, 0.94) } else { Color::NONE }))).with_children(|row| {
-                            row.spawn((Node { width: px(16), flex_shrink: 0.0, ..default() }, text(if earned { "✓" } else { "·" }, 600, 14.0, if on { DARK } else if earned { ACCENT } else { DIM })));
+                            if earned {
+                                row.spawn(crate::icons::node("check", if on { crate::icons::Tone::Dark } else { crate::icons::Tone::Accent }, px(16)));
+                            } else {
+                                row.spawn((Node { width: px(16), flex_shrink: 0.0, ..default() }, text("·", 600, 14.0, if on { DARK } else { DIM })));
+                            }
                             row.spawn((Node { flex_grow: 1.0, min_width: px(0), ..default() }, text(a["title"].as_str().unwrap_or(""), if on { 600 } else { 500 }, 15.0, ink)));
                             row.spawn(text(&worth(a), 400, 12.0, ink.with_alpha(0.7)));
                         });
@@ -655,8 +641,8 @@ pub fn draw(
                             if row.selected && !grid {
                                 item.spawn((Node { position_type: PositionType::Absolute, left: px(0), top: px(2), bottom: px(2), width: px(4), ..default() }, BackgroundColor(ACCENT)));
                             }
-                            if let Some(icon) = icons.get(icon_of(&row.id)) {
-                                item.spawn((Node { width: px(24), height: px(24), flex_shrink: 0.0, ..default() }, ImageNode::new(icon.clone()).with_color(if row.selected { DARK } else { DIM.with_alpha(0.85) })));
+                            if let Some(icon) = icons.get(&(icon_of(&row.id), row.selected)) {
+                                item.spawn((Node { width: px(24), height: px(24), flex_shrink: 0.0, ..default() }, ImageNode::new(icon.clone())));
                             }
                             item.spawn(text(&row.label, 500, 17.0, ink));
                             if !row.sub.is_empty() {

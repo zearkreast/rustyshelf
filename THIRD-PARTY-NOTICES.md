@@ -9,6 +9,7 @@ open-source software, each under its own licence:
 |---|---|---|
 | [Mona Sans](https://github.com/github/mona-sans) | SIL Open Font License 1.1 | `crates/rustyshelf-core/assets/fonts/` (the `-OFL.txt` files) |
 | Fonts from [Fontsource](https://fontsource.org/): Audiowide, Bungee, Chakra Petch, DM Serif Display, IBM Plex Mono, Lexend, Lilita One, Michroma, Syne, Unbounded | SIL Open Font License 1.1 | `crates/rustyshelf-core/assets/fonts/` (the `-OFL.txt` files) |
+| [Lucide](https://lucide.dev) icons (`crates/rustyshelf/src/icons.rs` and the phone companion page's icons) | ISC | `crates/rustyshelf/assets/lucide-LICENSE.txt` |
 | [DejaVu Sans Bold](https://dejavu-fonts.github.io/) (`crates/img-tools/assets/DejaVuSans-Bold.ttf`, in the Rust tools and the native app) | Bitstream Vera Fonts licence | `crates/img-tools/assets/DejaVu-LICENSE.txt` |
 
 The app in `crates/` is built from crates on crates.io, among them [Bevy](https://bevy.org/)
