@@ -584,9 +584,9 @@ pub struct Settings {
     every_console: bool,
     /// the genres the games have and how many of each, for Add a tag shelf (read when Settings opens)
     genres: Vec<(String, usize)>,
-    /// the console shelves there are, by id and name (Sound per console)
+    /// the console shelves there are, games or not, by id and name (Sound per console, Add to…, a shelf's rule)
     console_shelves: Vec<(String, String)>,
-    /// the shelves Console order can place, in RustyShelf's own order: the consoles with games, PC and Media
+    /// the shelves Console order can place, in RustyShelf's own order: the consoles that are on, PC and Media
     order_shelves: Vec<(String, String)>,
     /// every console's and PC shelf, shown or not (Console tabs)
     tab_shelves: Vec<(String, String)>,
@@ -3451,8 +3451,10 @@ pub fn input(
             }
         }
         s.genres = base.0.as_ref().map(|b| rustyshelf_core::shelfview::genre_counts(&b.shelves)).unwrap_or_default();
-        s.console_shelves = base.0.as_ref().map(|b| b.shelves.iter().filter(|sh| matches!(sh.kind, ShelfKind::Console { .. }) && !sh.games.is_empty()).map(|sh| (sh.id.clone(), sh.name.clone())).collect()).unwrap_or_default();
-        s.tab_shelves = base.0.as_ref().map(|b| order_shelves(&b.shelves).into_iter().filter(|(id, _)| b.shelves.iter().any(|sh| sh.id == *id && !sh.games.is_empty())).collect()).unwrap_or_default();
+        // every console that's on, a shelf with no games yet too (its emulator's case and Add games are on it): the
+        // pages that set something for each shelf list them all
+        s.console_shelves = base.0.as_ref().map(|b| b.shelves.iter().filter(|sh| matches!(sh.kind, ShelfKind::Console { .. })).map(|sh| (sh.id.clone(), sh.name.clone())).collect()).unwrap_or_default();
+        s.tab_shelves = base.0.as_ref().map(|b| order_shelves(&b.shelves)).unwrap_or_default();
         s.order_shelves = match &lib.0 {
             LibraryState::Ready(l) => order_shelves(&l.shelves),
             _ => Vec::new(),
