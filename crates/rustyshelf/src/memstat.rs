@@ -66,6 +66,11 @@ pub fn plugin(app: &mut App) {
                     probe::<9>.after(home::run).before(card::run),
                     probe::<10>.after(tour::run).before(reader::run),
                     probe::<11>.after(reader::run).before(shelf::inspect),
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     probe::<12>.after(shelf::opening_light).before(settings::input),
                     probe::<13>.after(settings::input).before(play::navigate),
                     probe::<14>.after(play::navigate).before(sound::run),
