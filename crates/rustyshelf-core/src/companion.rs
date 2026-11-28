@@ -461,6 +461,11 @@ pub trait Host: Send + Sync {
     fn achievements(&self, shelf: &str, title: &str) -> Option<Value>;
     fn has_achievements(&self, shelf: &str) -> bool;
     fn version(&self) -> String;
+    /// The accent chosen in RustyShelf and a darker one for pressed buttons (`#rrggbb` each), for the page's own
+    /// rust; None keeps the page's.
+    fn accent(&self) -> Option<(String, String)> {
+        None
+    }
 }
 
 // ---------- requests and answers ----------
@@ -796,7 +801,15 @@ impl Companion {
                 if path == "/" {
                     extra.push(("Content-Security-Policy", CSP.into()));
                 }
-                return Some(send(200, bytes.to_vec(), kind, &extra));
+                let mut body = bytes.to_vec();
+                if path == "/app.css" {
+                    if let Some((acc, acc2)) = self.host.accent() {
+                        body.extend(format!("
+:root{{--acc:{acc};--acc2:{acc2}}}
+").bytes());
+                    }
+                }
+                return Some(send(200, body, kind, &extra));
             }
             if let Some((_, bytes)) = FONTS.iter().find(|f| f.0 == path) {
                 return Some(send(200, bytes.to_vec(), "font/woff2", &[("Cache-Control", "max-age=604800".into())]));

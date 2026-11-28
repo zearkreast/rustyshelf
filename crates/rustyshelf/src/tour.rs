@@ -14,7 +14,7 @@ use bevy::window::PrimaryWindow;
 use rustyshelf_core::paths;
 use rustyshelf_core::scanner::Source;
 
-use crate::card::{ACCENT, DIM, INK, PAPER};
+use crate::card::{DIM, INK, PAPER};
 use crate::hud::{Face, MonaSans, Prompts, Tabs};
 use crate::loading::{LibraryRes, LibraryState};
 use crate::play::Playing;
@@ -617,7 +617,7 @@ fn build_card(
         ))
         .with_children(|c| {
             c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|k| {
-                k.spawn(text(t(step.k).to_uppercase(), 600, 11.0, ACCENT));
+                k.spawn(text(t(step.k).to_uppercase(), 600, 11.0, crate::style::accent()));
                 k.spawn(text(format!("{} / {}", at + 1, of), 500, 11.0, DIM));
             });
             c.spawn(text(t(step.t), 700, 24.0, INK));
@@ -643,7 +643,7 @@ fn build_card(
                     foot.spawn(Node { column_gap: px(3), align_items: AlignItems::Center, ..default() }).with_children(|dots| {
                         for i in 0..of {
                             let on = i == at;
-                            dots.spawn((Node { width: px(if on { 14.0 } else { 4.0 }), height: px(4), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(if on { ACCENT } else { Color::srgba(1.0, 1.0, 1.0, 0.18) })));
+                            dots.spawn((Node { width: px(if on { 14.0 } else { 4.0 }), height: px(4), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(if on { crate::style::accent() } else { Color::srgba(1.0, 1.0, 1.0, 0.18) })));
                         }
                     });
                     foot.spawn(Node { column_gap: px(10), align_items: AlignItems::Center, ..default() }).with_children(|acts| {

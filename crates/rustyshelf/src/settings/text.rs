@@ -146,7 +146,7 @@ impl Editing {
                     p.spawn((
                         Node { padding: UiRect::axes(dp(22.0), dp(16.0)), margin: UiRect::bottom(dp(30.0)), border: UiRect::all(dp(2.0)), border_radius: BorderRadius::all(dp(14.0)), ..default() },
                         BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.055)),
-                        BorderColor::all(S_ACC2.with_alpha(0.85)),
+                        BorderColor::all(s_acc2().with_alpha(0.85)),
                         children![(Text::new(format!("{}▏", self.value)), font(500, 28.0), TextColor(S_INK))],
                     ));
                     for (r, row) in rows.iter().enumerate() {
@@ -177,7 +177,7 @@ impl Editing {
                                         k.spawn(crate::icons::node(icon, if chosen { Tone::Lit } else if on { Tone::Accent } else { Tone::Ink }, dp(28.0)));
                                     }
                                     if key != "⌫" {
-                                        k.spawn((Text::new(key.clone()), font(600, 26.0), TextColor(if chosen { Color::WHITE } else if on { S_ACC2 } else { S_INK2 })));
+                                        k.spawn((Text::new(key.clone()), font(600, 26.0), TextColor(if chosen { Color::WHITE } else if on { s_acc2() } else { S_INK2 })));
                                     }
                                 });
                             }

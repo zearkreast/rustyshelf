@@ -102,7 +102,7 @@ pub fn svg(id: &str, tone: Tone) -> Option<String> {
     let line = match tone {
         Tone::Ink | Tone::Lit => crate::style::INK,
         Tone::Dim => crate::style::DIM,
-        Tone::Accent => crate::style::ACCENT_SOFT,
+        Tone::Accent => crate::style::accent_soft(),
         Tone::Dark => crate::style::ON_PAPER,
     };
     // the UI blends in linear light, so a wash shows much stronger than its opacity says
@@ -113,7 +113,7 @@ pub fn svg(id: &str, tone: Tone) -> Option<String> {
     };
     Some(format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="{}" fill-opacity="{wash}" stroke="none">{fill}</g><g fill="none" stroke="{}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{stroke}</g></svg>"#,
-        hex(crate::style::ACCENT),
+        hex(crate::style::accent()),
         hex(line)
     ))
 }
@@ -128,6 +128,16 @@ pub fn draw_all(mut images: ResMut<Assets<Image>>) {
             if let Some(p) = svg(id, tone).and_then(|s| rustyshelf_core::cssbg::svg(&s, SIZE, SIZE)) {
                 drawn.insert((id, tone), images.add(crate::loading::to_image(p.width, p.height, p.rgba)));
             }
+        }
+    }
+}
+
+/// Draws every icon again into the same pictures, in the accent now.
+pub fn redraw_all(images: &mut Assets<Image>) {
+    let drawn = DRAWN.lock().unwrap();
+    for ((id, tone), handle) in drawn.iter() {
+        if let Some(p) = svg(id, *tone).and_then(|s| rustyshelf_core::cssbg::svg(&s, SIZE, SIZE)) {
+            let _ = images.insert(handle.id(), crate::loading::to_image(p.width, p.height, p.rgba));
         }
     }
 }

@@ -650,7 +650,7 @@ pub fn top(
     }
     for (e, t, mut line) in &mut tab {
         let on = t.0 == cursor.shelf;
-        let want = if on { crate::style::ACCENT } else { Color::NONE };
+        let want = if on { crate::style::accent() } else { Color::NONE };
         if line.bottom != want {
             *line = BorderColor::all(want);
         }
@@ -724,8 +724,8 @@ fn key_hint(b: &mut ChildSpawnerCommands, font: &dyn Fn(&str, u32, f32) -> TextF
                 let first = big && matches!(label, "Play" | "Install");
                 row.spawn((
                     Node { min_width: px(if big { 26 } else { 22 }), height: px(if big { 22 } else { 18 }), padding: UiRect::horizontal(px(5)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(6)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
-                    BackgroundColor(if first { crate::style::ACCENT } else { Color::NONE }),
-                    BorderColor::all(if first { crate::style::ACCENT } else { Color::srgba(1.0, 1.0, 1.0, if big { 0.55 } else { 0.35 }) }),
+                    BackgroundColor(if first { crate::style::accent() } else { Color::NONE }),
+                    BorderColor::all(if first { crate::style::accent() } else { Color::srgba(1.0, 1.0, 1.0, if big { 0.55 } else { 0.35 }) }),
                     children![(Text::new(*cap), font(cap, 600, cap_size), TextColor(if first { ON_PAPER } else { ink }))],
                 ));
             }
@@ -769,7 +769,7 @@ pub fn hints(
     mut prompts: ResMut<Prompts>,
     mut bar: Query<(Entity, &mut Visibility), With<Hints>>,
     mut styled: Local<Option<(String, pads::Glyphs)>>,
-    mut shown: Local<Option<(bool, pads::Glyphs, bool, bool)>>,
+    mut shown: Local<Option<(bool, pads::Glyphs, bool, bool, u32)>>,
     inspect: Res<crate::shelf::Inspect>,
     picker: Res<crate::coverpick::CoverPick>,
     cursor: Res<Cursor>,
@@ -821,7 +821,7 @@ pub fn hints(
         LibraryState::Ready(l) => l.shelves.get(cursor.shelf).and_then(|s| s.games.get(cursor.game)).is_some_and(|g| matches!(&g.source, Source::Pc(pc) if pc.source == "playnite")),
         _ => false,
     };
-    let now = (prompts.pad, settings.glyphs(), settings.swap(), install);
+    let now = (prompts.pad, settings.glyphs(), settings.swap(), install, crate::style::accent_gen());
     if *shown == Some(now) {
         return;
     }

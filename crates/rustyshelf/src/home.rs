@@ -23,7 +23,6 @@ use crate::settings::{AchFrom, AchGame, Settings};
 use crate::shelf::{bezier, Covers, Cursor, Stage};
 use crate::sound::Sounds;
 
-const ACCENT: Color = Color::srgb(0.616, 0.549, 1.0);
 const INK: Color = Color::srgb(0.953, 0.961, 0.984);
 // the page's 60% ink over the panel
 const DIM: Color = Color::srgb(0.588, 0.596, 0.627);
@@ -538,7 +537,7 @@ pub fn draw(
                     playing.spawn((Node { width: px(112), height: px(112.0 / 0.71), flex_shrink: 0.0, border_radius: BorderRadius::all(px(8)), overflow: Overflow::clip(), ..default() }, ImageNode::new(cover)));
                 }
                 playing.spawn(Node { flex_direction: FlexDirection::Column, min_width: px(0), ..default() }).with_children(|meta| {
-                    meta.spawn(spaced(&system.to_uppercase(), 600, 11.0, ACCENT, 0.18));
+                    meta.spawn(spaced(&system.to_uppercase(), 600, 11.0, crate::style::accent(), 0.18));
                     meta.spawn((Node { margin: UiRect::new(px(0), px(0), px(6), px(8)), ..default() }, text(&title, 600, 26.0, INK)));
                     meta.spawn(text(&line, 400, 13.0, DIM));
                 });
@@ -572,7 +571,7 @@ pub fn draw(
                         st.spawn(text(&format!("{pct}%"), 500, 13.0, DIM));
                     });
                     v.spawn((Node { height: px(6), margin: UiRect::horizontal(px(6)), border_radius: BorderRadius::all(px(3)), overflow: Overflow::clip(), ..default() }, BackgroundColor(LINE))).with_children(|bar| {
-                        bar.spawn((Node { width: percent(pct as f32), height: percent(100), ..default() }, BackgroundColor(ACCENT)));
+                        bar.spawn((Node { width: percent(pct as f32), height: percent(100), ..default() }, BackgroundColor(crate::style::accent())));
                     });
                     v.spawn((Node { margin: UiRect::new(px(6), px(6), px(0), px(6)), ..default() }, text(&line, 400, 12.0, DIM)));
                     let list = prog["achievements"].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -639,7 +638,7 @@ pub fn draw(
                                 item.spawn((HoldBar, Node { position_type: PositionType::Absolute, left: px(0), top: px(0), bottom: px(0), width: percent(held * 100.0), border: UiRect::right(px(if held > 0.0 { 3 } else { 0 })), ..default() }, BackgroundColor(Color::srgba(0.898, 0.282, 0.302, 0.55)), BorderColor::all(Color::srgb(0.898, 0.282, 0.302))));
                             }
                             if row.selected && !grid {
-                                item.spawn((Node { position_type: PositionType::Absolute, left: px(0), top: px(2), bottom: px(2), width: px(4), ..default() }, BackgroundColor(ACCENT)));
+                                item.spawn((Node { position_type: PositionType::Absolute, left: px(0), top: px(2), bottom: px(2), width: px(4), ..default() }, BackgroundColor(crate::style::accent())));
                             }
                             if let Some(icon) = icons.get(&(icon_of(&row.id), row.selected)) {
                                 item.spawn((Node { width: px(24), height: px(24), flex_shrink: 0.0, ..default() }, ImageNode::new(icon.clone())));

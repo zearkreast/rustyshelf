@@ -95,6 +95,11 @@ impl Host for Bridge {
     fn version(&self) -> String {
         rustyshelf_core::VERSION.into()
     }
+    fn accent(&self) -> Option<(String, String)> {
+        let c = crate::style::accent().to_srgba();
+        let hex = |k: f32| format!("#{:02x}{:02x}{:02x}", (c.red * k * 255.0).round() as u8, (c.green * k * 255.0).round() as u8, (c.blue * k * 255.0).round() as u8);
+        (crate::style::accent_hex() != format!("#{:06x}", crate::style::RUST)).then(|| (hex(1.0), hex(0.84)))
+    }
 }
 
 /// A button of the phone's remote that's down.

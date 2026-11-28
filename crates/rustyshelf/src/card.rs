@@ -63,7 +63,6 @@ pub struct CardRoot;
 pub(crate) const PAPER: Color = Color::srgba(0.07, 0.08, 0.12, 0.97);
 pub(crate) const INK: Color = Color::srgb(0.953, 0.961, 0.984);
 pub(crate) const DIM: Color = Color::srgba(0.953, 0.961, 0.984, 0.62);
-pub(crate) const ACCENT: Color = Color::srgb(0.48, 0.62, 1.0);
 
 /// A notes section's colour: green for what's new, the accent for what changed, amber for what's fixed.
 fn section_colour(h: &str) -> Color {
@@ -71,7 +70,7 @@ fn section_colour(h: &str) -> Color {
         "New" => Color::srgb(0.36, 0.86, 0.58),
         "Fixed" => Color::srgb(1.0, 0.73, 0.32),
         "Removed" | "Gone" => Color::srgb(1.0, 0.45, 0.5),
-        _ => ACCENT,
+        _ => crate::style::accent(),
     }
 }
 
@@ -163,7 +162,7 @@ pub fn run(
                     Node { position_type: PositionType::Absolute, left: px(0), right: px(0), top: px(0), height: px(4), ..default() },
                     BackgroundGradient(vec![LinearGradient::to_right(vec![
                         ColorStop::new(section_colour("New"), percent(0)),
-                        ColorStop::new(ACCENT, percent(50)),
+                        ColorStop::new(crate::style::accent(), percent(50)),
                         ColorStop::new(section_colour("Fixed"), percent(100)),
                     ])
                     .into()]),
@@ -171,10 +170,10 @@ pub fn run(
             }
             if !c.kick.is_empty() {
                 if notes {
-                    p.spawn((Node { align_self: AlignSelf::FlexStart, padding: UiRect::axes(px(10), px(4)), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(ACCENT.with_alpha(0.18))))
-                        .with_child(text(t(&c.kick).to_uppercase(), 700, 11.0, ACCENT));
+                    p.spawn((Node { align_self: AlignSelf::FlexStart, padding: UiRect::axes(px(10), px(4)), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(crate::style::accent().with_alpha(0.18))))
+                        .with_child(text(t(&c.kick).to_uppercase(), 700, 11.0, crate::style::accent()));
                 } else {
-                    p.spawn(text(t(&c.kick).to_uppercase(), 600, 11.0, ACCENT));
+                    p.spawn(text(t(&c.kick).to_uppercase(), 600, 11.0, crate::style::accent()));
                 }
             }
             p.spawn(text(t(&c.title), 700, if notes { 30.0 } else { 24.0 }, INK));

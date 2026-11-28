@@ -667,7 +667,9 @@ const DIM: Color = Color::srgba(0.953, 0.961, 0.984, 0.62);
 // the chosen thing: a lighter tile with a ring of the accent, its text staying light
 const DARK: Color = crate::style::INK;
 const LIGHT: Color = crate::style::TILE_LIT;
-const RING: Color = crate::style::ACCENT;
+fn ring() -> Color {
+    crate::style::accent()
+}
 
 fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud::MonaSans, face: &crate::hud::Face, covers: &crate::shelf::Covers, now: f32) {
     let lang = s.language();
@@ -679,10 +681,10 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
             at,
             Node { padding: UiRect::axes(px(14), px(7)), border: UiRect::all(px(1)), border_radius: BorderRadius::MAX, ..default() },
             BackgroundColor(if lit { LIGHT } else { Color::srgba(1.0, 1.0, 1.0, 0.06) }),
-            BorderColor::all(if lit { RING } else if cur { Color::srgba(1.0, 1.0, 1.0, 0.16) } else { Color::NONE }),
+            BorderColor::all(if lit { ring() } else if cur { Color::srgba(1.0, 1.0, 1.0, 0.16) } else { Color::NONE }),
         ));
         if lit {
-            c.insert(BoxShadow(vec![ShadowStyle { color: crate::style::ACCENT.with_alpha(0.45), x_offset: px(0), y_offset: px(6), spread_radius: px(-8), blur_radius: px(22) }]));
+            c.insert(BoxShadow(vec![ShadowStyle { color: crate::style::accent().with_alpha(0.45), x_offset: px(0), y_offset: px(6), spread_radius: px(-8), blur_radius: px(22) }]));
         }
         c.with_children(|c| {
             c.spawn(text(label, 500, 13.0, if lit { DARK } else if cur { INK } else { DIM }));
@@ -773,7 +775,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                 Pill,
                                 Node { position_type: PositionType::Absolute, left: px(r.x), top: px(r.y), width: px(r.z), height: px(r.w), border: UiRect::all(px(2)), border_radius: BorderRadius::all(px(25)), ..default() },
                                 BackgroundColor(LIGHT),
-                                BorderColor::all(RING),
+                                BorderColor::all(ring()),
                                 if pill.is_some() { Visibility::Inherited } else { Visibility::Hidden },
                             ));
                             for (i, row) in rows.iter().enumerate() {
@@ -798,10 +800,10 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                             let mut tile = acts.spawn((
                                                 Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(7), padding: UiRect::new(px(0), px(0), px(12), px(10)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(16)), ..default() },
                                                 BackgroundColor(if on { LIGHT } else { Color::NONE }),
-                                                BorderColor::all(if on { RING } else { Color::srgba(1.0, 1.0, 1.0, 0.16) }),
+                                                BorderColor::all(if on { ring() } else { Color::srgba(1.0, 1.0, 1.0, 0.16) }),
                                             ));
                                             if on {
-                                                tile.insert((UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: crate::style::ACCENT.with_alpha(0.55), x_offset: px(0), y_offset: px(8), spread_radius: px(-10), blur_radius: px(30) }])));
+                                                tile.insert((UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: crate::style::accent().with_alpha(0.55), x_offset: px(0), y_offset: px(8), spread_radius: px(-10), blur_radius: px(30) }])));
                                             }
                                             tile.with_children(|tl| {
                                                 let tone = if *a == "fav" && fav { Tone::Accent } else if on { Tone::Lit } else { Tone::Ink };
@@ -852,7 +854,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                         let track = Tinted { off: Color::srgba(1.0, 1.0, 1.0, 0.18), on: Color::srgba(1.0, 1.0, 1.0, 0.18), fill: true };
                                         l.spawn((Node { flex_grow: 1.0, height: px(4), border_radius: BorderRadius::all(px(2)), margin: UiRect::horizontal(px(4)), ..default() }, BackgroundColor(track.off.mix(&track.on, covered)), track))
                                             .with_children(|bar| {
-                                                bar.spawn((Node { width: percent(v as f32), height: percent(100), border_radius: BorderRadius::all(px(2)), ..default() }, BackgroundColor(RING)));
+                                                bar.spawn((Node { width: percent(v as f32), height: percent(100), border_radius: BorderRadius::all(px(2)), ..default() }, BackgroundColor(ring())));
                                             });
                                         l.spawn((Node { min_width: px(44), justify_content: JustifyContent::FlexEnd, ..default() }, words(if v > 0 { format!("{v}%") } else { t("Muted") }, 400, 13.0), shade(Tinted { off: DIM, on: DARK, fill: false })));
                                     } else {
@@ -885,7 +887,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                                     ChipAt(li, ci),
                                                     Node { flex_basis: percent(40), flex_grow: 1.0, height: px(54), column_gap: px(12), align_items: AlignItems::Center, padding: UiRect::horizontal(px(16)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(14)), ..default() },
                                                     BackgroundColor(fill),
-                                                    BorderColor::all(if on && !hot { RING } else if on { Color::NONE } else { Color::srgba(1.0, 1.0, 1.0, 0.10) }),
+                                                    BorderColor::all(if on && !hot { ring() } else if on { Color::NONE } else { Color::srgba(1.0, 1.0, 1.0, 0.10) }),
                                                 ));
                                                 if on {
                                                     tile.insert(BoxShadow(vec![ShadowStyle { color: fill.with_alpha(0.35), x_offset: px(0), y_offset: px(6), spread_radius: px(-10), blur_radius: px(16) }]));

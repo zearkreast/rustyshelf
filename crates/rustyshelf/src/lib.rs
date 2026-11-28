@@ -158,7 +158,7 @@ pub fn run() {
         .add_systems(Last, settings_on_disk)
         .add_systems(Startup, (icons::draw_all, shelf::setup, hud::setup, boot::setup, home::setup, reader::setup, phone::setup, idle::setup, card::setup, tour::setup, wiimote::setup, deck::log_start).chain())
         .init_resource::<background::Background>()
-        .add_systems(Update, (appicon::set, background::run, rumble::send, place::keep, settings::apply_scale))
+        .add_systems(Update, (appicon::set, background::run, rumble::send, place::keep, settings::apply_scale, style::follow_accent))
         .add_systems(PostUpdate, (settings::motion::measure, (settings::panels::measure, settings::panels::tint).chain(), coverpick::scroll, tour::measure.after(bevy::transform::TransformSystems::Propagate)).after(bevy::ui::UiSystems::Layout))
         .add_systems(PreUpdate, phone::keys.before(bevy::input::InputSystems))
         .add_plugins(android_input)

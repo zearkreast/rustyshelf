@@ -27,6 +27,7 @@ use crate::loading::{self, Base, LibraryRes, LibraryState};
 use crate::shelf::Cursor;
 use crate::threads::Later;
 
+mod accent;
 mod accounts;
 pub use accounts::{AchFrom, AchGame};
 mod addgames;
@@ -134,6 +135,8 @@ enum Screen {
     EpicLibrary,
     EpicDownloads,
     WhatsNew,
+    /// Look → Accent colour
+    Accent,
     /// the room the PC games take, by drive
     Storage,
     /// which drives a search looks through as well as the usual places (Windows)
@@ -677,6 +680,7 @@ impl Default for Settings {
         s.keep_accounts_in_env();
         SCALE.store(s.ui_scale().to_bits(), std::sync::atomic::Ordering::Relaxed);
         rustyshelf_core::net::set_online(s.internet());
+        crate::style::set_accent(s.accent_rgb());
         s
     }
 }
@@ -966,6 +970,11 @@ impl Settings {
         }
     }
 
+    /// Settings → Look → Accent colour, as 0xrrggbb: the rust of the name unless another is chosen.
+    pub fn accent_rgb(&self) -> u32 {
+        crate::style::parse_hex(&self.text(&["ui", "accent"])).unwrap_or(crate::style::RUST)
+    }
+
     /// Settings → Look → Interface size: 1, 1.15 or 1.3.
     pub fn ui_scale(&self) -> f32 {
         let n = at(&self.cfg, &["ui", "uiScale"]).and_then(Value::as_f64).unwrap_or(1.0);
@@ -973,7 +982,7 @@ impl Settings {
     }
 
     /// Settings or Details is up and hides the shelf entirely: what's behind needn't be drawn or kept moving. (The
-    /// first run's card leaves the shelf in view, and so does a peek at a theme just picked.)
+    /// first run's card leaves the shelf in view, and so does the Theme row, chosen.)
     pub fn covers_shelf(&self) -> bool {
         self.open && self.motion.faded_in && !self.wizard && !self.motion.peeking
     }
@@ -1077,6 +1086,9 @@ impl Settings {
         } else if matches!(path, ["ui", "music" | "musicLevel" | "theme" | "clock" | "clock24"]) || path[0] == "ra" {
             self.redraw = true;
             // the music and the shelf read these as they go
+        } else if matches!(path, ["ui", "accent"]) {
+            crate::style::set_accent(self.accent_rgb());
+            (self.redraw, self.panels.redraw) = (true, true);
         } else if matches!(path, ["ui", "uiScale"]) {
             SCALE.store(self.ui_scale().to_bits(), std::sync::atomic::Ordering::Relaxed);
             self.redraw = true;
@@ -2321,8 +2333,9 @@ impl Settings {
                         &["ui", "theme"],
                         rustyshelf_core::themes::themes().into_iter().map(|t| (t.id, t.name)).chain(self.custom_themes.iter().cloned()).collect(),
                         &self.theme(),
-                        "The colour and mood behind your shelves. As you change it, the page fades for a moment to show it on your shelf. Your own pictures are themes too: each folder in Custom themes, beside RustyShelf, is one.",
+                        "The colour and mood behind your shelves. While this row is chosen the page fades back, so you see the theme on your shelf as you change it. Your own pictures are themes too: each folder in Custom themes, beside RustyShelf, is one.",
                     ),
+                    self.accent_row(),
                     self.switch(
                         "Keep themes moving while you scroll",
                         &["ui", "themeKeepMoving"],
@@ -2961,6 +2974,7 @@ impl Settings {
             Screen::EpicLibrary => self.epic_library_page(),
             Screen::EpicDownloads => self.epic_downloads_page(),
             Screen::WhatsNew => self.whatsnew_page(),
+            Screen::Accent => self.accent_page(),
             Screen::Storage => self.storage_page(),
             Screen::Sw2Builds => self.sw2_page(),
             Screen::Art => self.art_page(),
@@ -3598,15 +3612,19 @@ const S_INK2: Color = crate::style::INK2;
 const S_DIM: Color = crate::style::DIM;
 const S_FAINT: Color = crate::style::FAINT;
 const S_LINE: Color = crate::style::LINE;
-const S_ACC: Color = crate::style::ACCENT;
-const S_ACC2: Color = crate::style::ACCENT_SOFT;
+fn s_acc() -> Color {
+    crate::style::accent()
+}
+fn s_acc2() -> Color {
+    crate::style::accent_soft()
+}
 const S_RUSTY: Color = Color::srgb(0.937, 0.427, 0.255);
 
 /// The chosen row's look: one ring of the accent round a lighter tile, and a shadow lifting it.
 fn lit() -> (BackgroundGradient, BorderColor, BoxShadow) {
     (
         BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(crate::style::TILE_LIT, percent(0)), ColorStop::new(crate::style::TILE_LIT.with_alpha(0.035), percent(100))])),
-        BorderColor::all(S_ACC),
+        BorderColor::all(s_acc()),
         BoxShadow(vec![ShadowStyle { color: Color::srgba(0.0, 0.0, 0.0, 0.45), x_offset: px(0), y_offset: dp(10.0), spread_radius: dp(-8.0), blur_radius: dp(26.0) }]),
     )
 }
@@ -3632,7 +3650,7 @@ fn surface() -> (BackgroundColor, BackgroundGradient) {
     (
         BackgroundColor(Color::srgb(0.027, 0.031, 0.055)),
         BackgroundGradient(vec![
-                RadialGradient::new(UiPosition::new(Vec2::new(0.28, -0.62), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1300.0), dp(760.0)), vec![ColorStop::new(Color::srgba(0.937, 0.427, 0.255, 0.16), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
+                RadialGradient::new(UiPosition::new(Vec2::new(0.28, -0.62), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1300.0), dp(760.0)), vec![ColorStop::new(s_acc().with_alpha(0.16), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
                 RadialGradient::new(UiPosition::new(Vec2::new(-0.32, 0.68), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1000.0), dp(640.0)), vec![ColorStop::new(Color::srgba(0.42, 0.22, 0.45, 0.14), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
                 LinearGradient::to_bottom(vec![ColorStop::new(Color::srgb(0.051, 0.059, 0.102), percent(0)), ColorStop::new(Color::srgb(0.027, 0.031, 0.055), percent(70))]).into(),
         ]),
@@ -3866,7 +3884,19 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                     if let Some((icon, _)) = sign {
                         v.spawn(crate::icons::node(icon, Tone::Accent, dp(22.0)));
                     }
-                    if !value.is_empty() {
+                    // a colour, or a row of them, instead of words (Look → Accent colour)
+                    let swatches = accent::read_swatches(&row.value);
+                    if let Some((lit, colours)) = &swatches {
+                        for (k, colour) in colours.iter().enumerate() {
+                            let ringed = *lit == Some(k);
+                            v.spawn((
+                                Node { width: dp(30.0), height: dp(30.0), border: UiRect::all(dp(if ringed { 3.0 } else { 1.0 })), border_radius: BorderRadius::all(dp(8.0)), ..default() },
+                                BackgroundColor(*colour),
+                                BorderColor::all(if ringed { Color::WHITE } else { Color::srgba(1.0, 1.0, 1.0, 0.18) }),
+                            ));
+                        }
+                    }
+                    if !value.is_empty() && swatches.is_none() {
                         let mut shown = v.spawn((Text::new(value.to_string()), font(if chosen && !toggle { 600 } else { 500 }, 21.0), TextColor(if chosen { S_INK } else { S_DIM })));
                         if let Some(dir) = mv.slid.filter(|_| chosen && !toggle) {
                             shown.insert((motion::ValueSlide(dir), UiTransform::default()));
@@ -3876,7 +3906,7 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                         let on = row.value == "On";
                         v.spawn((
                             Node { width: dp(52.0), height: dp(30.0), padding: UiRect::all(dp(3.0)), justify_content: if on { JustifyContent::FlexEnd } else { JustifyContent::FlexStart }, border_radius: BorderRadius::MAX, ..default() },
-                            BackgroundColor(if on { S_ACC } else { Color::srgba(1.0, 1.0, 1.0, 0.14) }),
+                            BackgroundColor(if on { s_acc() } else { Color::srgba(1.0, 1.0, 1.0, 0.14) }),
                         ))
                         .with_children(|sw| {
                             let mut knob = sw.spawn((Node { width: dp(24.0), height: dp(24.0), border_radius: BorderRadius::MAX, ..default() }, BackgroundColor(Color::WHITE)));
@@ -3960,8 +3990,6 @@ pub fn draw(
     if !s.open {
         return;
     }
-    let theme = s.theme();
-    s.motion.theme_now(theme, now);
     let font = |weight: u32, size: f32| mona.sized(weight, FontSize::Vh(size / 10.8 * f32::from_bits(SCALE.load(std::sync::atomic::Ordering::Relaxed))), &face.0);
     let wide = |weight: u32, size: f32| TextFont { width: FontWidth::EXPANDED, ..font(weight, size) };
     if let Some(e) = &s.editing {
@@ -4004,6 +4032,7 @@ pub fn draw(
     let lang = s.text(&["ui", "language"]);
     let t = |text: &str| rustyshelf_core::i18n::tr(&lang, text);
     let chosen_row = page.rows.get(at);
+    s.motion.theme_row(chosen_row.is_some_and(|r| r.label == "Theme"), now);
     let hint = t(&if s.note.is_empty() { chosen_row.map(|r| r.hint.clone()).unwrap_or_default() } else { s.note.clone() });
     let card_title = chosen_row.filter(|_| s.note.is_empty()).map(|r| t(bare(&r.label)));
     let tab = TABS[s.tab % TABS.len()];
@@ -4051,7 +4080,7 @@ pub fn draw(
             // the case, where the shelf had it
             p.spawn(Node { width: percent(42), height: percent(100), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, padding: UiRect::bottom(dp(60.0)), ..default() }).with_children(|left| {
                 let glow = BoxShadow(vec![
-                    ShadowStyle { color: S_ACC.with_alpha(0.35), x_offset: px(0), y_offset: px(0), spread_radius: dp(2.0), blur_radius: dp(70.0) },
+                    ShadowStyle { color: s_acc().with_alpha(0.35), x_offset: px(0), y_offset: px(0), spread_radius: dp(2.0), blur_radius: dp(70.0) },
                     ShadowStyle { color: Color::srgba(0.0, 0.0, 0.0, 0.6), x_offset: px(0), y_offset: dp(40.0), spread_radius: dp(-20.0), blur_radius: dp(80.0) },
                 ]);
                 let frame = Node { padding: UiRect::all(dp(8.0)), border: UiRect::all(dp(2.0)), border_radius: BorderRadius::all(dp(6.0)), ..default() };
@@ -4071,7 +4100,7 @@ pub fn draw(
             });
             p.spawn((motion::PageBody, UiTransform::default(), Node { flex_grow: 1.0, min_width: px(0), flex_direction: FlexDirection::Column, padding: UiRect::new(px(0), dp(96.0), dp(110.0), dp(110.0)), ..default() })).with_children(|right| {
                 let system = systems().console(&c.console).map_or(c.console.clone(), |x| x.name.clone());
-                right.spawn((Text::new(upper(&lang, &system)), font(700, 16.0), TextColor(S_ACC2)));
+                right.spawn((Text::new(upper(&lang, &system)), font(700, 16.0), TextColor(s_acc2())));
                 right.spawn((Node { margin: UiRect::vertical(dp(10.0)), ..default() }, Text::new(g.title.clone()), wide(800, 76.0), TextColor(S_INK)));
                 let info = g.info.as_ref();
                 let chips: Vec<String> = [
@@ -4105,10 +4134,10 @@ pub fn draw(
                 right.spawn(Node { column_gap: dp(18.0), margin: UiRect::bottom(dp(22.0)), ..default() }).with_children(|bar| {
                     for (i, row) in page.rows.iter().enumerate().take(rest) {
                         let (on, play) = (at == i, row.label == "Play" || row.label == "Install");
-                        let color = if play { S_ACC } else { Color::srgba(1.0, 1.0, 1.0, 0.12) };
+                        let color = if play { s_acc() } else { Color::srgba(1.0, 1.0, 1.0, 0.12) };
                         let mut b = bar.spawn((
                             Node { width: dp(if play { 300.0 } else { 330.0 }), height: dp(84.0), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, column_gap: dp(14.0), border: UiRect::all(dp(3.0)), border_radius: BorderRadius::all(dp(16.0)), ..default() },
-                            BackgroundColor(if on { if play { S_ACC } else { Color::srgba(1.0, 1.0, 1.0, 0.24) } } else { color.with_alpha(if play { 0.35 } else { 0.08 }) }),
+                            BackgroundColor(if on { if play { s_acc() } else { Color::srgba(1.0, 1.0, 1.0, 0.24) } } else { color.with_alpha(if play { 0.35 } else { 0.08 }) }),
                             BorderColor::all(if on { Color::WHITE } else { Color::NONE }),
                         ));
                         if on {
@@ -4163,7 +4192,7 @@ pub fn draw(
                             ))
                             .with_children(|it| {
                                 if on {
-                                    it.spawn((Node { position_type: PositionType::Absolute, left: dp(-10.0), top: dp(11.0), bottom: dp(11.0), width: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(S_ACC)));
+                                    it.spawn((Node { position_type: PositionType::Absolute, left: dp(-10.0), top: dp(11.0), bottom: dp(11.0), width: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(s_acc())));
                                 }
                                 it.spawn((Text::new(t(name)), font(500, 19.0), TextColor(if on { S_INK } else { S_DIM })));
                                 let dot = if i < step { Color::srgb(0.271, 0.831, 0.514) } else { Color::srgba(1.0, 1.0, 1.0, 0.3) };
@@ -4224,7 +4253,7 @@ pub fn draw(
                                     w.spawn(crate::icons::node(tab_icon(name), if on { Tone::Accent } else { Tone::Dim }, dp(24.0)));
                                     w.spawn((Text::new(t(name)), font(if on { 700 } else { 500 }, 22.0), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
                                 });
-                                it.spawn((Node { width: percent(100), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(if on { S_ACC } else { Color::NONE })));
+                                it.spawn((Node { width: percent(100), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(if on { s_acc() } else { Color::NONE })));
                             });
                         }
                         shoulder(top, k(&["PgDn"], &[s.cap("R1")]));
@@ -4250,7 +4279,7 @@ pub fn draw(
                             left.spawn((Node { margin: UiRect::top(dp(14.0)), ..default() }, Text::new(lead), font(400, 21.0), TextColor(S_INK2)));
                         }
                         if !hint.is_empty() {
-                            left.spawn((Node { margin: UiRect::top(dp(44.0)), width: dp(56.0), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(S_ACC)));
+                            left.spawn((Node { margin: UiRect::top(dp(44.0)), width: dp(56.0), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(s_acc())));
                             if let Some(title) = card_title.clone() {
                                 left.spawn((Node { margin: UiRect::top(dp(16.0)), ..default() }, Text::new(title), font(700, 28.0), TextColor(S_INK)));
                             }

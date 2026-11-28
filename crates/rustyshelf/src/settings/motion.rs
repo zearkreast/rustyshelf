@@ -24,10 +24,9 @@ const ENTER: f32 = 0.16;
 const DETAILS: f32 = 0.55;
 /// Reduce motion: fades only, and quicker
 const QUICK: f32 = 0.12;
-/// A theme picked in Settings: the page fades back to this for a moment, so the shelf behind shows it, and comes
-/// back this long after the last change (settings.css .peek, settings.js peek)
+/// While the Theme row is chosen the page fades back to this, so the shelf behind shows the theme as it's changed,
+/// and comes back once another row is (settings.css .peek, here held for as long as the row is chosen)
 const PEEK_FADE: f32 = 0.35;
-const PEEK_HOLD: f32 = 0.9;
 const PEEK_LOW: f32 = 0.12;
 
 #[derive(Default)]
@@ -54,11 +53,8 @@ pub struct SettingsMotion {
     pub(super) stepped: Option<(i32, f32)>,
     pub(super) pressed: Option<f32>,
     reduce: bool,
-    /// the theme as last drawn, and the peek at the shelf a change of it starts: when it began fading back, and the
-    /// last change, which it waits on before coming back
-    theme: String,
-    peek_from: f32,
-    peek_last: Option<f32>,
+    /// how much of the page shows: all of it, or faded back over the shelf while the Theme row is chosen
+    peek: Ease<f32>,
     /// the page has faded back for a peek: the shelf behind is drawn
     pub(super) peeking: bool,
 }
@@ -127,11 +123,12 @@ impl SettingsMotion {
         if open && !self.was_open {
             (self.opened_at, self.was_open, self.faded_in) = (now, true, false);
             self.page.clear();
-            self.theme.clear();
+            self.peek.snap(1.0, now);
         }
         if !open {
             let closing = self.was_open;
-            (self.was_open, self.faded_in, self.peek_last, self.peeking) = (false, false, None, false);
+            (self.was_open, self.faded_in, self.peeking) = (false, false, false);
+            self.peek.snap(1.0, now);
             return closing;
         }
         if page != self.page {
@@ -158,31 +155,16 @@ impl SettingsMotion {
         !self.reduce && self.pressed.is_some_and(|p| now - p < PRESS)
     }
 
-    /// The theme on a page being drawn: a change while Settings is open peeks at the shelf. Changes in a row keep
-    /// it faded back rather than fading in and out each time.
-    pub(super) fn theme_now(&mut self, theme: String, now: f32) {
-        if self.theme.is_empty() || theme == self.theme {
-            self.theme = theme;
-            return;
-        }
-        if !self.peek_last.is_some_and(|last| now < last + PEEK_HOLD + PEEK_FADE) {
-            self.peek_from = now;
-        }
-        (self.theme, self.peek_last) = (theme, Some(now));
+    /// Whether the Theme row is the chosen one on the page being drawn: the page fades back while it is.
+    pub(super) fn theme_row(&mut self, chosen: bool, now: f32) {
+        let length = self.length(PEEK_FADE);
+        self.peek.go(if chosen { PEEK_LOW } else { 1.0 }, now, length, FADE);
     }
 
     /// How much of the page shows during a peek (1 is all of it), or None when there's none.
     fn peek_level(&self, now: f32) -> Option<f32> {
-        let last = self.peek_last?;
-        if now >= last + PEEK_HOLD + PEEK_FADE {
-            return None;
-        }
-        let (back, again) = if self.reduce {
-            (1.0, 0.0)
-        } else {
-            (motion::progress(now, self.peek_from, PEEK_FADE, FADE), motion::progress(now, last + PEEK_HOLD, PEEK_FADE, FADE))
-        };
-        Some(1.0 - (1.0 - PEEK_LOW) * back * (1.0 - again))
+        let k = self.peek.now(now, self.length(PEEK_FADE), FADE);
+        (k < 1.0 || self.peek.target() < 1.0).then_some(k)
     }
 }
 
@@ -381,20 +363,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_theme_picked_peeks_at_the_shelf_and_comes_back() {
+    fn the_page_fades_back_while_the_theme_row_is_chosen() {
         let mut m = SettingsMotion::default();
-        // the theme Settings opened with is only noted
-        m.theme_now("spectrum".into(), 0.0);
+        m.redrawn(true, "look".into(), false, false, 0.0);
+        m.theme_row(false, 0.0);
         assert_eq!(m.peek_level(0.5), None);
-        m.theme_now("aurora".into(), 1.0);
+        // on the Theme row it fades back and stays there
+        m.theme_row(true, 1.0);
         assert_eq!(m.peek_level(1.0), Some(1.0));
         assert!((m.peek_level(1.0 + PEEK_FADE).unwrap() - PEEK_LOW).abs() < 1e-4);
-        // another change while faded back keeps it there, and it comes back after the last one
-        m.theme_now("arcade".into(), 1.5);
-        assert!((m.peek_level(1.5 + PEEK_HOLD - 0.01).unwrap() - PEEK_LOW).abs() < 1e-3);
-        assert_eq!(m.peek_level(1.5 + PEEK_HOLD + PEEK_FADE), None);
-        // the same theme drawn again doesn't peek
-        m.theme_now("arcade".into(), 9.0);
-        assert_eq!(m.peek_level(9.0), None);
+        m.theme_row(true, 5.0);
+        assert!((m.peek_level(9.0).unwrap() - PEEK_LOW).abs() < 1e-4);
+        // another row brings the page back
+        m.theme_row(false, 10.0);
+        assert!(m.peek_level(10.0).unwrap() < 0.2);
+        assert_eq!(m.peek_level(10.0 + PEEK_FADE), None);
     }
 }
