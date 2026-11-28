@@ -49,8 +49,77 @@ unsafe impl GlobalAlloc for Counting {
 
 pub fn plugin(app: &mut App) {
     if std::env::var_os("RUSTYSHELF_MEMORY").is_some_and(|v| !v.is_empty() && v != "0") {
-        app.add_systems(Last, report);
+        use crate::{appicon, background, card, cheevos, coverpick, home, idle, loading, music, phone, place, play, reader, romm, rumble, settings, shelf, sound, style, tour, wiimote};
+        app.add_systems(Last, report.after(probe::<23>))
+            .add_systems(First, probe::<0>)
+            .add_systems(PreUpdate, probe::<1>)
+            .add_systems(
+                Update,
+                (
+                    probe::<2>.after(appicon::set).after(background::run).after(rumble::send).after(place::keep).after(settings::apply_scale).after(style::follow_accent).before(loading::poll_library),
+                    probe::<3>.after(loading::take_reshown).before(loading::recheck_folders).before(loading::reread).before(loading::owned_watch).before(coverpick::make_boxes),
+                    probe::<4>.after(loading::recheck_folders).after(loading::reread).after(loading::owned_watch).after(coverpick::make_boxes).before(romm::run),
+                    probe::<5>.after(romm::run).after(wiimote::run).after(wiimote::pointer).before(play::watch_game),
+                    probe::<6>.after(play::watch_game).before(phone::run),
+                    probe::<7>.after(phone::run).before(idle::run),
+                    probe::<8>.after(idle::run).before(home::run),
+                    probe::<9>.after(home::run).before(card::run),
+                    probe::<10>.after(tour::run).before(reader::run),
+                    probe::<11>.after(reader::run).before(shelf::inspect),
+                    probe::<12>.after(shelf::opening_light).before(settings::input),
+                    probe::<13>.after(settings::input).before(play::navigate),
+                    probe::<14>.after(play::navigate).before(sound::run),
+                    probe::<15>.after(sound::run).before(music::run),
+                    probe::<16>.after(music::run).before(shelf::measure),
+                    probe::<17>.after(shelf::aside).before(shelf::build_shelf),
+                    probe::<18>.after(shelf::build_shelf).before(shelf::apply_covers),
+                    probe::<19>.after(shelf::reveal).before(shelf::arrange),
+                    probe::<20>.after(shelf::open_case).before(shelf::customs),
+                    probe::<21>.after(shelf::moving).before(cheevos::run),
+                    probe::<22>.after(home::draw),
+                ),
+            )
+            .add_systems(Last, probe::<23>.after(crate::settings_on_disk));
     }
+}
+
+/// what ran between a probe and the one before it, by the later probe's number
+const PARTS: [&str; 24] = [
+    "between frames (Last to First: the render world, other threads)",
+    "First",
+    "PreUpdate; appicon, background, rumble, place, apply_scale, follow_accent",
+    "loading poll_library, take_reshown",
+    "loading recheck_folders, reread, owned_watch; coverpick make_boxes",
+    "romm, wiimote",
+    "play watch_game",
+    "phone",
+    "idle",
+    "home run",
+    "card, coverpick, pick_build, whatsnew, deck, tour",
+    "reader",
+    "shelf inspect, opening_light",
+    "settings input",
+    "play navigate",
+    "sound",
+    "music",
+    "shelf measure, aside",
+    "shelf build_shelf",
+    "shelf apply_covers, reveal",
+    "shelf arrange, open_case",
+    "shelf customs, backdrop, moving",
+    "cheevos, hud, settings draw and motion, panels, boot, home draw",
+    "PostUpdate (UI layout, text) and Last",
+];
+
+static AT: AtomicUsize = AtomicUsize::new(0);
+static GREW: [std::sync::atomic::AtomicI64; 24] = [const { std::sync::atomic::AtomicI64::new(0) }; 24];
+
+/// Adds the heap's growth since the probe before to part N. Other threads allocate meanwhile too, so a part's
+/// figure is only telling when it stands out over many frames.
+fn probe<const N: usize>() {
+    let now = LIVE.load(Ordering::Relaxed);
+    let before = AT.swap(now, Ordering::Relaxed);
+    GREW[N].fetch_add(now as i64 - before as i64, Ordering::Relaxed);
 }
 
 const MB: f64 = 1024.0 * 1024.0;
@@ -130,6 +199,11 @@ fn report(
         sound as f64 / MB,
         entities.iter().count(),
     );
+    let mut parts: Vec<(i64, &str)> = GREW.iter().zip(PARTS).map(|(g, p)| (g.swap(0, Ordering::Relaxed), p)).collect();
+    parts.sort_by(|a, b| b.0.cmp(&a.0));
+    for (grew, part) in parts.iter().filter(|p| p.0.abs() >= 64 * 1024) {
+        info!("memory:   heap {:+.2} MB in the last 10 s: {part}", *grew as f64 / MB);
+    }
     for (what, count, bytes) in sizes.iter().take(12) {
         info!("memory:   {count} x {what}: {:.1} MB", *bytes as f64 / MB);
     }
