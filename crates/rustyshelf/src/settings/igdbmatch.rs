@@ -56,7 +56,7 @@ impl Settings {
             Row {
                 label: "Edit details".into(),
                 value: if edited { "Edited".into() } else { String::new() },
-                hint: "Type the description, developer, publisher, genres or year yourself; what you type wins over every source.".into(),
+                hint: "Change its name, or type the description, developer, publisher, genres or year yourself; what you type wins over every source.".into(),
                 press: Some(Box::new(|s: &mut Settings| s.go(Screen::EditDetails))),
                 step: None,
             },
@@ -186,6 +186,27 @@ impl Settings {
         crate::loading::STALE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// The name the game goes by in RustyShelf (`games.<id>.title`, as the Electron app's Rename keeps it); empty
+    /// gives it its own name back.
+    fn set_name(&mut self, typed: String) {
+        let Some(id) = self.chosen.as_ref().map(|c| c.game.id.clone()) else { return };
+        let name: String = typed.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
+        if name.is_empty() {
+            // (set, so it's saved and the shelf read again, then taken out, as Details' Status does)
+            self.set(&["games", &id, "title"], Value::Null);
+            if let Some(o) = self.cfg.get_mut("games").and_then(|g| g.get_mut(&id)).and_then(Value::as_object_mut) {
+                o.shift_remove("title");
+            }
+            self.note = "Its own name is back once the shelf is read again.".into();
+        } else {
+            self.set(&["games", &id, "title"], json!(name));
+            if let Some(c) = self.chosen.as_mut() {
+                c.game.title = name;
+            }
+        }
+        crate::loading::STALE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub(super) fn edit_details_page(&self) -> Page {
         let Some(c) = self.chosen.as_ref() else { return Page { title: "Edit details".into(), lead: String::new(), rows: Vec::new() } };
         let own = self.cfg["games"][&c.game.id]["info"].as_object().cloned().unwrap_or_default();
@@ -196,6 +217,15 @@ impl Settings {
             "pub" => info.publisher.clone(),
             "genres" => info.genres.clone(),
             _ => info.year.clone().or_else(|| info.release.as_ref().map(|r| r.chars().take(4).collect())),
+        };
+        const NAME: &str = "The name it goes by on the shelf, in Details and in Find. Empty gives it its own name back.";
+        let (name, renamed) = (c.game.title.clone(), self.cfg["games"][&c.game.id]["title"].as_str().is_some_and(|t| !t.is_empty()));
+        let name_row = Row {
+            label: "Name".into(),
+            value: if renamed { format!("{name} (yours)") } else { name.clone() },
+            hint: NAME.into(),
+            press: Some(Box::new(move |s: &mut Settings| s.edit("Name", NAME, name.clone(), Box::new(|s: &mut Settings, typed: String| s.set_name(typed))))),
+            step: None,
         };
         let mut rows: Vec<Row> = FIELDS
             .iter()
@@ -215,6 +245,7 @@ impl Settings {
                 }
             })
             .collect();
+        rows.insert(0, name_row);
         if !own.is_empty() {
             let id = c.game.id.clone();
             rows.push(Row {
