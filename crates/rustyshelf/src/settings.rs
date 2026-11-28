@@ -2592,12 +2592,13 @@ impl Settings {
                     .tab_shelves
                     .iter()
                     .map(|(id, name)| {
+                        let shown = !hidden.contains(id);
                         let id = id.clone();
                         let flip = move |s: &mut Settings| s.flip("hiddenTabs", &id);
                         let flip2 = flip.clone();
                         Row {
                             label: name.clone(),
-                            value: on_off(!hidden.contains(&id)),
+                            value: on_off(shown),
                             hint: "Off: no tab along the top; its games stay on Home, your shelves and in Find.".into(),
                             press: Some(Box::new(flip)),
                             step: Some(Box::new(move |s: &mut Settings, _| flip2(s))),
