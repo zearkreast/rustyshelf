@@ -144,7 +144,7 @@ impl Settings {
         }
     }
 
-    fn art_game(&self) -> Option<GameArt> {
+    pub(super) fn art_game(&self) -> Option<GameArt> {
         let (dir, base) = self.art_place(false)?;
         let c = self.chosen.as_ref()?;
         let art = &c.game.art;
@@ -165,7 +165,7 @@ impl Settings {
     }
 
     /// Keeps a part chosen here as it is: the automatic art check leaves it alone (it never looks at a PC game's).
-    fn lock_part(&mut self, g: &GameArt, part: &str, lock: Value) {
+    pub(super) fn lock_part(&mut self, g: &GameArt, part: &str, lock: Value) {
         if g.pc {
             self.changed = true;
         } else {
@@ -378,7 +378,7 @@ impl Settings {
     }
 
     /// The chosen game's pictures as `g` has them now.
-    fn art_now(&mut self, g: &GameArt) {
+    pub(super) fn art_now(&mut self, g: &GameArt) {
         if let Some(c) = self.chosen.as_mut() {
             let [front, back, spine, disc] = g.current.clone();
             (c.game.art.front, c.game.art.back, c.game.art.spine, c.game.art.disc) = (front, back, spine, disc);

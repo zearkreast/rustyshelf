@@ -35,11 +35,51 @@ impl Settings {
                 step: None,
             });
         }
-        let launchbox = c.game.box_plat.is_none() && !pccovers::made_up_back(&data, id) && pccovers::auto_back(&data, id).is_some();
-        if pccovers::back(&data, id).is_some() || launchbox {
-            rows.push(Row { label: "Made-up back".into(), hint: "Remove your back".into(), press: Some(Box::new(|s: &mut Settings| s.made_up_back())), ..Row::default() });
-        }
+        let made_up = pccovers::back(&data, id).is_none() && (c.game.box_plat.is_some() || pccovers::made_up_back(&data, id) || pccovers::auto_back(&data, id).is_none());
+        rows.push(Row {
+            label: "Made-up back".into(),
+            value: if made_up { "In use".into() } else { String::new() },
+            hint: "The back RustyShelf draws from what it knows of the game, instead of a picture.".into(),
+            press: Some(Box::new(|s: &mut Settings| s.made_up_back())),
+            ..Row::default()
+        });
         rows
+    }
+
+    /// Details' Made-up back for a game whose box art the Art Studio keeps: a console game, or a PC game on a
+    /// console's shelf.
+    pub(super) fn console_back_row(&self) -> Option<Row> {
+        let c = self.chosen.as_ref()?;
+        if matches!(c.game.source, Source::Steam { .. } | Source::Pc(_)) && systems().console(&c.console).is_none() {
+            return None;
+        }
+        let g = self.art_game()?;
+        Some(Row {
+            label: "Made-up back".into(),
+            value: if g.current[1].is_none() { "In use".into() } else { String::new() },
+            hint: "The back RustyShelf draws from what it knows of the game, instead of a picture. The picture goes to the replaced folder: Box art → Back → Put the earlier picture back brings it back.".into(),
+            press: Some(Box::new(|s: &mut Settings| s.console_made_up_back())),
+            ..Row::default()
+        })
+    }
+
+    /// A console game's back out of use, so its case draws the made-up one; kept that way, so the box art check
+    /// doesn't fetch another.
+    fn console_made_up_back(&mut self) {
+        let Some(mut g) = self.art_game() else { return };
+        let title = self.chosen.as_ref().map_or(g.title.clone(), |c| c.game.title.clone());
+        match rustyshelf_core::artstudio::Studio::new(&paths::data_dir(&self.app_root)).retire(&mut g, "back") {
+            Ok(true) => {
+                // (a look the settings keep: "exact", by a key no picture has)
+                self.lock_part(&g, "back", json!({ "look": "exact", "key": "made-up", "at": rustyshelf_core::js::date_now() }));
+                self.art_now(&g);
+                self.changed = true;
+                self.say(format!("{title} has its made-up back now; the shelf shows it when Settings closes"));
+            }
+            Ok(false) => self.say(format!("{title} has its made-up back already")),
+            Err(why) => self.say(why),
+        }
+        self.redraw = true;
     }
 
     /// Settings → PC games: LaunchBox's database downloaded again with its PC games in, asking twice before it starts.
@@ -220,16 +260,20 @@ mod tests {
         let r = root("rows");
         let mut s = Settings { wizard: false, stack: vec![(Screen::Details, 0)], app_root: r.clone(), ..Settings::default() };
         let labels = |s: &Settings| s.pc_back_rows().into_iter().map(|r| r.label).collect::<Vec<_>>();
+        // whether Made-up back says it's the one in use
+        let made_up = |s: &Settings| s.pc_back_rows().into_iter().find(|r| r.label == "Made-up back").is_some_and(|r| r.value == "In use");
         s.chosen = Some(Chosen { console: "custom".into(), emulator: String::new(), game: pc_game("custom-zeta"), plays: None });
-        assert_eq!(labels(&s), ["Back of the box…", "Back from LaunchBox"]);
+        assert_eq!(labels(&s), ["Back of the box…", "Back from LaunchBox", "Made-up back"]);
+        assert!(made_up(&s));
         std::fs::create_dir_all(r.join("data/pc-covers")).unwrap();
         std::fs::write(r.join("data/pc-covers/custom-zeta.back.jpg"), b"x").unwrap();
-        assert_eq!(labels(&s).last().map(String::as_str), Some("Made-up back"));
+        assert!(!made_up(&s));
         s.made_up_back();
-        assert_eq!(labels(&s).len(), 2);
+        assert_eq!(labels(&s).len(), 3);
+        assert!(made_up(&s));
         assert!(s.changed && pccovers::made_up_back(&r.join("data"), "custom-zeta"));
         s.chosen.as_mut().unwrap().game.box_plat = Some("ps5".into());
-        assert_eq!(labels(&s), ["Back of the box…"], "in a console box");
+        assert_eq!(labels(&s), ["Back of the box…", "Made-up back"], "in a console box");
         s.launchbox_back();
         assert!(s.pc_backs.looking.is_none());
         s.chosen.as_mut().unwrap().console = "snes".into();

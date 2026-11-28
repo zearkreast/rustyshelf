@@ -116,6 +116,28 @@ pub fn place_art(dir: &Path, base: &str, suffix: &str, src: &Path, ext: &str) ->
 }
 
 /// [`place_art`], with the picture on record (`crate::provenance`) as from `origin`.
+/// Takes a picture out of use: it, and the same name in its other types, go to its folder's `replaced\`, stamped as a
+/// picture replaced there is, so the earlier-picture lists find it again.
+pub fn retire_art(file: &Path) -> std::io::Result<()> {
+    let (Some(dir), Some(stem)) = (file.parent(), file.file_stem().map(|s| s.to_string_lossy().into_owned())) else { return Ok(()) };
+    let (old, stamp) = (dir.join(REPLACED), art_stamp());
+    for e in ext_forms() {
+        let f = dir.join(format!("{stem}.{e}"));
+        if !is_file(&f) {
+            continue;
+        }
+        let mut to = old.join(format!("{stem} ({stamp}).{e}"));
+        let mut i = 2;
+        while to.symlink_metadata().is_ok() {
+            to = old.join(format!("{stem} ({stamp}-{i}).{e}"));
+            i += 1;
+        }
+        std::fs::create_dir_all(&old)?;
+        std::fs::rename(&f, &to)?;
+    }
+    Ok(())
+}
+
 pub fn place_art_as(dir: &Path, base: &str, suffix: &str, src: &Path, ext: &str, origin: &str) -> std::io::Result<(PathBuf, Vec<PathBuf>)> {
     let (dest, old, stamp) = (dir.join(format!("{base}{suffix}{ext}")), dir.join(REPLACED), art_stamp());
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();

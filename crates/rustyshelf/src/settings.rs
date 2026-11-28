@@ -3066,6 +3066,7 @@ impl Settings {
                     });
                 }
                 art.extend(self.pc_back_rows());
+                art.extend(self.console_back_row());
                 if matches!(&g.source, Source::Pc(pc) if rustyshelf_core::windowmode::SOURCES.contains(&pc.source)) {
                     let (mode, id) = (self.window_mode(&g.id), g.id.clone());
                     let turn = move |s: &mut Settings, d: i32| {

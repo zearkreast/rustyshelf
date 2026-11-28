@@ -820,6 +820,16 @@ impl Studio {
         }
     }
 
+    /// Takes a part's picture out of use, into `replaced\` as a replaced one goes, so the case draws its own made-up
+    /// one; false when it had none.
+    pub fn retire(&self, g: &mut GameArt, part: &str) -> Result<bool, String> {
+        let i = part_index(part);
+        let Some(cur) = g.current[i].clone().filter(|f| f.is_file()) else { return Ok(false) };
+        crate::boxart::retire_art(&cur).map_err(|e| e.to_string())?;
+        g.current[i] = None;
+        Ok(true)
+    }
+
     /// Puts back the picture a part had before the one in use.
     pub fn undo(&self, g: &mut GameArt, part: &str, now: f64) -> Result<(), String> {
         let earlier: Vec<(String, PathBuf)> = replaced_pictures(g, part, g.current[part_index(part)].as_deref()).into_iter().flat_map(|(old, found)| found.into_iter().map(move |(name, stamp)| (stamp, old.join(name)))).collect();
