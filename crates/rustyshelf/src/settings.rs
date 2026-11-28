@@ -389,6 +389,8 @@ pub struct Settings {
     pub esc_quick: bool,
     /// the quick menu or Details asked for the chosen case to be held up in Inspect
     pub inspect_asked: bool,
+    /// a game asked to start with its opening (Settings → Look → Opening): shelf::inspect plays it, then asks again
+    pub opening_asked: bool,
     /// the prompts of the controller in use
     pub pad_auto: Glyphs,
     /// a manual to be opened in the reader: its pages
@@ -536,6 +538,7 @@ impl Default for Settings {
             tour_page: None,
             esc_quick: false,
             inspect_asked: false,
+            opening_asked: false,
             pad_auto: Glyphs::Xbox,
             manual: None,
             gallery: false,
@@ -941,6 +944,16 @@ impl Settings {
     pub fn box_scale(&self, shelf: &str) -> f32 {
         let number = |path: &[&str]| at(&self.cfg, path).and_then(Value::as_f64).filter(|v| *v > 0.0).map_or(1.0, |v| v as f32);
         number(&["ui", "boxScale"]) * number(&["ui", "shelfScale", shelf])
+    }
+
+    /// Settings → Look → Opening: how fast the opening plays before a console game (1 normal, faster for Short), None
+    /// when it's off.
+    pub fn opening(&self) -> Option<f32> {
+        match self.text(&["ui", "opening"]).as_str() {
+            "on" => Some(1.0),
+            "short" => Some(1.6),
+            _ => None,
+        }
     }
 
     /// Settings → PC → Games you haven't installed.
@@ -2290,6 +2303,14 @@ impl Settings {
                         "The Open Dolphin (or other emulator) case at the front of each console's shelf, which starts the emulator on its own. Off takes it away.",
                     ),
                     toggle("Attract mode", &["ui", "attract"], true, "After a few idle minutes the shelf drifts through your boxes on its own, with the HUD faded, like a store display."),
+                    // (romain167's boxshelf fork: the launch opening)
+                    self.choose(
+                        "Opening",
+                        &["ui", "opening"],
+                        vec![(json!("off"), "Off"), (json!("on"), "On"), (json!("short"), "Short")],
+                        json!("off"),
+                        "When a console game starts, its case opens, the disc (or cartridge) comes out and spins up, and a burst of light takes you into the game. Any button skips it. Short plays it faster.",
+                    ),
                 ];
                 // one of a list of numbers: Enter and right go on to the next, left back
                 let minutes = |label: &str, path: &'static [&'static str], list: &'static [(f64, &str)], unset: f64, hint: &str| -> Row {

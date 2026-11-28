@@ -179,6 +179,12 @@ pub struct Inspect {
     hold_since: Option<f32>,
     /// when the disc out was last nudged
     bump: f32,
+    /// the opening before a game starts (Settings → Look → Opening): when it began, and how fast it plays
+    opening: Option<(f32, f32)>,
+    /// how far round the disc out has spun in its own plane, in degrees, as a drive spins it up
+    whirl: f32,
+    /// when the light that ends the opening began, and how fast it plays, until it's faded off the game
+    curtain: Option<(f32, f32)>,
 }
 
 impl Default for Inspect {
@@ -199,8 +205,33 @@ impl Default for Inspect {
             face: None,
             hold_since: None,
             bump: f32::MIN,
+            opening: None,
+            whirl: 0.0,
+            curtain: None,
         }
     }
+}
+
+/// The opening's moments, in seconds at its normal speed (romain167's boxshelf fork: lift, open, take out, spin up,
+/// a burst of light into the game).
+const OPEN_AT: f32 = 0.7;
+const OUT_AT: f32 = 1.5;
+const SPIN_FROM: f32 = 1.9;
+const LIGHT_AT: f32 = 3.3;
+/// the light: white over `LIGHT_UP`, then black over `LIGHT_DOWN`, when the game is asked for; it stays black
+/// `LIGHT_HOLD` more and fades off over `LIGHT_OFF`
+const LIGHT_UP: f32 = 0.35;
+const LIGHT_DOWN: f32 = 0.35;
+const LIGHT_HOLD: f32 = 0.8;
+const LIGHT_OFF: f32 = 0.5;
+
+/// What the opening asks for, this frame.
+#[derive(Debug, PartialEq)]
+enum Cue {
+    Nothing,
+    Open,
+    TakeOut,
+    Play,
 }
 
 /// How far a case held up is opened (app.js isp.state): shut, open, its disc (or cartridge) out.
@@ -228,6 +259,52 @@ impl Inspect {
         if !self.on {
             let held = self.held.now(now, HOLD_UP, EASE);
             *self = Inspect { on: true, held: Eased { from: held, to: 1.0, since: now }, ..Inspect::default() };
+        }
+    }
+
+    /// Starts the opening: the case is held up, then opens on its own (`speed` 1 normal, more is faster).
+    fn start_opening(&mut self, now: f32, speed: f32) {
+        self.hold(now);
+        (self.opening, self.whirl, self.curtain) = (Some((now, speed.max(0.1))), 0.0, None);
+    }
+
+    /// One frame of the opening: what it asks for now. The disc spins up in its own plane, slow then about ten times
+    /// faster; a cartridge only turns once, slowly.
+    fn opening_step(&mut self, now: f32, dt: f32, cart: bool) -> Cue {
+        let Some((since, speed)) = self.opening else { return Cue::Nothing };
+        let t = (now - since) * speed;
+        let cue = match self.step {
+            Step::Closed if t >= OPEN_AT => Cue::Open,
+            Step::Open if t >= OUT_AT => Cue::TakeOut,
+            _ if t >= LIGHT_AT + LIGHT_UP + LIGHT_DOWN => Cue::Play,
+            _ => Cue::Nothing,
+        };
+        if self.step == Step::Out && t >= SPIN_FROM {
+            let p = ((t - SPIN_FROM) / (LIGHT_AT + LIGHT_UP - SPIN_FROM)).clamp(0.0, 1.0);
+            if cart {
+                self.spin.x = (self.spin.x + 360.0 / (LIGHT_AT - SPIN_FROM) * speed * dt).min(360.0);
+            } else {
+                self.whirl = (self.whirl + (120.0 + 1300.0 * p * p) * speed * dt).rem_euclid(360.0);
+            }
+        }
+        if t >= LIGHT_AT && self.curtain.is_none() {
+            self.curtain = Some((since + LIGHT_AT / speed, speed));
+        }
+        cue
+    }
+
+    /// The light over the screen now: how much it covers (0 to 1) and how white it is (1 white, 0 black).
+    pub fn light(&self, now: f32) -> (f32, f32) {
+        let Some((from, speed)) = self.curtain else { return (0.0, 0.0) };
+        let t = (now - from) * speed;
+        if t < LIGHT_UP {
+            ((t / LIGHT_UP).powf(1.5), 1.0)
+        } else if t < LIGHT_UP + LIGHT_DOWN {
+            (1.0, 1.0 - (t - LIGHT_UP) / LIGHT_DOWN)
+        } else if t < LIGHT_UP + LIGHT_DOWN + LIGHT_HOLD {
+            (1.0, 0.0)
+        } else {
+            (1.0 - ((t - LIGHT_UP - LIGHT_DOWN - LIGHT_HOLD) / LIGHT_OFF).clamp(0.0, 1.0), 0.0)
         }
     }
 
@@ -427,6 +504,16 @@ pub fn inspect(
     let toggle = keys.just_pressed(KeyCode::KeyV) || pad(GamepadButton::RightThumb);
     // (the quick menu's or Details' Inspect: they closed on the key that chose it)
     let asked = std::mem::take(&mut settings.inspect_asked);
+    // a game asked to start with its opening: it plays here, then the game is asked for again
+    if std::mem::take(&mut settings.opening_asked) && !inspect.on {
+        match settings.opening().filter(|_| game && opens && playing.title.is_none()) {
+            Some(speed) => {
+                inspect.start_opening(now, speed);
+                sounds.play("open", 1);
+            }
+            None => settings.play = game,
+        }
+    }
     if !inspect.on {
         pointer.drag = None;
         let bare = !settings.open && !settings.panels.is_open() && !settings.just_closed;
@@ -448,6 +535,37 @@ pub fn inspect(
             inspect.hold(now);
             sounds.play("open", 1);
         }
+    } else if let Some((_, speed)) = inspect.opening {
+        // the opening plays by itself; any key, button or click skips to the game
+        settings.keys_taken = true;
+        pointer.click = None;
+        let skip = keys.get_just_pressed().next().is_some() || pads.iter().any(|p| p.get_just_pressed().next().is_some()) || mouse.just_pressed(MouseButton::Left);
+        let cue = inspect.opening_step(now, dt, media != "disc");
+        match cue {
+            Cue::Open => {
+                inspect.advance(true, now);
+                sounds.play("caseOpen", 1);
+            }
+            Cue::TakeOut => {
+                inspect.advance(true, now);
+                sounds.play("discOut", 1);
+            }
+            _ => {}
+        }
+        if skip || cue == Cue::Play || !game {
+            if cue != Cue::Play {
+                // (skipped: straight to the dark the light ends in)
+                inspect.curtain = Some((now - (LIGHT_UP + LIGHT_DOWN) / speed, speed));
+            }
+            inspect.opening = None;
+            inspect.put_down(now);
+            settings.just_closed = true;
+            settings.play = game;
+        }
+        if let Ok((mut seen, _)) = hint.single_mut() {
+            seen.set_if_neq(Visibility::Hidden);
+        }
+        return;
     } else {
         settings.keys_taken = true;
         pointer.click = None;
@@ -567,6 +685,23 @@ pub fn inspect(
                 text.0 = keys;
             }
         }
+    }
+}
+
+/// The light that ends the opening, over the whole screen.
+#[derive(Component)]
+pub struct OpeningLight;
+
+/// The opening's light: white, then black as the game starts, then off.
+pub fn opening_light(mut commands: Commands, time: Res<Time>, inspect: Res<Inspect>, mut light: Query<(&mut BackgroundColor, &mut Visibility), With<OpeningLight>>) {
+    let (cover, white) = inspect.light(time.elapsed_secs());
+    let Ok((mut colour, mut seen)) = light.single_mut() else {
+        commands.spawn((OpeningLight, Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() }, BackgroundColor(Color::NONE), GlobalZIndex(70), Visibility::Hidden, Pickable::IGNORE));
+        return;
+    };
+    seen.set_if_neq(if cover > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
+    if cover > 0.0 {
+        colour.set_if_neq(BackgroundColor(Color::srgba(0.93 * white, 0.95 * white, white, cover)));
     }
 }
 
@@ -1831,7 +1966,7 @@ pub fn open_case(
     if let Some((mut t, m)) = opened.media.and_then(|m| Some((media.get_mut(m.holder).ok()?, m))) {
         let nudge = (PI * ((now - inspect.bump) / 0.3).clamp(0.0, 1.0)).sin() * 0.06;
         let rest = Vec3::new(0.0, 0.0, -d / 2.0 + 2.0 * SKIN);
-        let rotation = Quat::from_rotation_y((inspect.spin.x * out).to_radians()) * Quat::from_rotation_x((inspect.spin.y * out).to_radians());
+        let rotation = Quat::from_rotation_y((inspect.spin.x * out).to_radians()) * Quat::from_rotation_x((inspect.spin.y * out).to_radians()) * Quat::from_rotation_z((inspect.whirl * out).to_radians());
         let scale = m.across * (1.0 + GROW[usize::from(m.cart)] * out);
         // in front of the case's front and of the lid open at its side
         let front = d / 2.0 + (w * (LID_OPEN * lid).to_radians().sin()).max(0.0) + CLEAR;
@@ -2173,6 +2308,32 @@ mod tests {
         assert_eq!(i.advance(false, 1.0), Advance::Play);
         assert_eq!((i.step, i.opened(2.0)), (Step::Closed, (0.0, 0.0)));
         assert!(!i.back(2.0));
+    }
+
+    #[test]
+    fn the_opening_opens_takes_out_spins_up_and_asks_for_the_game() {
+        let mut i = Inspect::default();
+        i.start_opening(0.0, 1.0);
+        assert!(i.on);
+        assert_eq!(i.opening_step(0.5, 0.016, false), Cue::Nothing);
+        assert_eq!(i.opening_step(0.8, 0.016, false), Cue::Open);
+        i.advance(true, 0.8);
+        assert_eq!(i.opening_step(1.6, 0.016, false), Cue::TakeOut);
+        i.advance(true, 1.6);
+        let before = i.whirl;
+        i.opening_step(2.5, 0.1, false);
+        assert!(i.whirl > before && i.spin.x == 0.0, "a disc spins in its own plane");
+        assert_eq!(i.light(3.2), (0.0, 0.0));
+        i.opening_step(3.4, 0.016, false);
+        let (cover, white) = i.light(3.5);
+        assert!(cover > 0.0 && white == 1.0, "the light comes up white");
+        assert_eq!(i.opening_step(LIGHT_AT + LIGHT_UP + LIGHT_DOWN + 0.01, 0.016, false), Cue::Play);
+        assert_eq!(i.light(LIGHT_AT + LIGHT_UP + LIGHT_DOWN + 0.1), (1.0, 0.0));
+        assert_eq!(i.light(LIGHT_AT + LIGHT_UP + LIGHT_DOWN + LIGHT_HOLD + LIGHT_OFF + 0.1).0, 0.0);
+        // Short: the same, faster
+        let mut short = Inspect::default();
+        short.start_opening(0.0, 1.6);
+        assert_eq!(short.opening_step(0.5, 0.016, true), Cue::Open);
     }
 
     #[test]

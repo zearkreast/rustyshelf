@@ -529,6 +529,12 @@ pub fn navigate(
         return;
     }
     let Some(g) = shelf.games.get(cursor.game).filter(|_| go) else { return };
+    // Settings → Look → Opening: a console game's case opens and its disc spins up first; shelf::inspect plays it and
+    // asks for the game again (as Details' Play does)
+    if !asked && g.source == Source::Rom && settings.opening().is_some() {
+        settings.opening_asked = true;
+        return;
+    }
     sounds.play("go", 1);
     rumble.pulse(0.6, 0.3, 140);
     // a game on Home, All or a collection starts as it does on its own shelf

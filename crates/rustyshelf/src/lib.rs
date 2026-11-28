@@ -172,7 +172,7 @@ pub fn run() {
                 home::run,
                 (card::run, coverpick::run, coverpick::animate, play::pick_build, whatsnew::run, deck::run, tour::run).chain(),
                 reader::run,
-                shelf::inspect,
+                (shelf::inspect, shelf::opening_light).chain(),
                 settings::input,
                 play::navigate,
                 sound::run,

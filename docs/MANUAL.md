@@ -316,6 +316,9 @@ complete yet.
   face button confirms and the bottom one goes back, on every screen. A pad Windows shows as an Xbox 360 one is
   asked about as the Electron app asks: the real controllers plugged in (USB or Bluetooth) say whether a
   PlayStation or Switch pad is behind Steam Input or DS4Windows.
+- Plays an opening before a console game when Settings → Look → Opening is on (off unless switched on): the case
+  comes up and opens, the disc (or cartridge) comes out, a disc spins up faster and faster, and a burst of light goes
+  dark as the game starts. Any key, button or click skips to the game; Short plays it faster (from romain167's fork).
 - Has Inspect (V, the right stick's click, a double-click on the shelf, the quick menu's Inspect tile or Details →
   Inspect the box): the chosen case comes up off the shelf to be turned with the arrows, the right stick or a drag,
   tipped and flipped to its other side (F). Page Up / Page Down, + / −, the triggers or the wheel zoom from 0.88 to 3
