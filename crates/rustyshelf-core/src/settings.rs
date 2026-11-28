@@ -429,7 +429,18 @@ pub fn sanitize(cfg: &mut Value) {
                 ("artName", name("artName")),
                 ("status", pick("status", GAME_STATUS)),
             ];
-            let o: Map<String, Value> = fields.into_iter().filter(|(_, x)| !x.is_empty()).map(|(k, x)| (k.to_string(), json!(x))).collect();
+            let mut o: Map<String, Value> = fields.into_iter().filter(|(_, x)| !x.is_empty()).map(|(k, x)| (k.to_string(), json!(x))).collect();
+            // the details typed in Edit details (`igdb::over` reads them)
+            if let Some(Value::Object(info)) = v.get("info") {
+                let kept: Map<String, Value> = [("overview", 4000), ("genres", 200), ("dev", 120), ("pub", 120), ("release", 40), ("year", 4)]
+                    .into_iter()
+                    .filter_map(|(k, most)| Some((k.to_string(), json!(tidy(js::str_of(info.get(k))?, most)))))
+                    .filter(|(_, x)| x.as_str().is_some_and(|x| !x.is_empty()))
+                    .collect();
+                if !kept.is_empty() {
+                    o.insert("info".into(), Value::Object(kept));
+                }
+            }
             if !o.is_empty() {
                 games.insert(id.clone(), Value::Object(o));
             }
