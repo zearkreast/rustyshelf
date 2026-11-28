@@ -19,7 +19,6 @@ const INK: Color = crate::style::INK;
 const INK_DIM: Color = Color::srgba(0.953, 0.961, 0.984, 0.62);
 const GLASS: Color = Color::srgba(0.031, 0.039, 0.078, 0.46);
 const LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.16);
-const PAPER: Color = crate::style::PAPER;
 const ON_PAPER: Color = crate::style::ON_PAPER;
 
 #[cfg(test)]
@@ -194,22 +193,10 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
             ),
             // the keys
             (
-                Node { position_type: PositionType::Absolute, bottom: px(24), width: percent(100), justify_content: JustifyContent::Center, ..default() },
+                Node { position_type: PositionType::Absolute, bottom: px(24), width: percent(100), padding: UiRect::horizontal(px(32)), ..default() },
                 children![(
                     Hints,
-                    Node {
-                        max_width: percent(96),
-                        padding: UiRect::axes(px(8), px(6)),
-                        column_gap: px(6),
-                        row_gap: px(4),
-                        flex_wrap: FlexWrap::Wrap,
-                        justify_content: JustifyContent::Center,
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(10.0 / 255.0, 12.0 / 255.0, 22.0 / 255.0, 0.78)),
-                    BorderColor::all(LINE),
+                    Node { width: percent(100), column_gap: px(24), align_items: AlignItems::FlexEnd, justify_content: JustifyContent::SpaceBetween, ..default() },
                 )]
             ),
             // Inspect's keys, in their place
@@ -313,6 +300,8 @@ const KEYS: [(&[&str], &str); 13] = [
     (&["S"], "Settings"),
     (&["Esc"], "Quick menu"),
 ];
+/// the keys kept large on the shelf, the rest said quietly beside them
+const MAIN_KEYS: [&str; 6] = ["Play", "Install", "Details", "Details · hold Hide", "Quick menu", "Sort · Settings"];
 /// (the pad's buttons by `pads::cap`'s keys)
 const PAD_KEYS: [(&[&str], &str); 9] = [
     (&["L1", "R1"], "Letter"),
@@ -508,7 +497,7 @@ pub fn top(
     mut word: Query<(&mut ImageNode, &mut Node), With<Word>>,
     lit: Res<crate::shelf::Lit>,
     mut tabs: Query<(Entity, &mut BackgroundColor, &mut BorderColor), (With<Tabs>, Without<Tab>)>,
-    mut tab: Query<(&Tab, &mut BackgroundColor, &Children)>,
+    mut tab: Query<(&Tab, &mut BorderColor, &Children)>,
     mut ink: Query<&mut TextColor>,
     mut shown: Local<(String, String)>,
     mut marks: ResMut<Wordmarks>,
@@ -559,7 +548,13 @@ pub fn top(
         if let Ok((bar, ..)) = tabs.single() {
             commands.entity(bar).despawn_related::<Children>().with_children(|b| {
                 for (i, name) in names.iter().enumerate() {
-                    b.spawn((Tab(i), Node { padding: UiRect::axes(px(14), px(6)), border_radius: BorderRadius::MAX, flex_shrink: 0.0, ..default() }, BackgroundColor(Color::NONE), children![(Text::new(name.clone()), mona.font(500, 12.0), TextColor(INK_DIM))]));
+                    b.spawn((
+                        Tab(i),
+                        Node { padding: UiRect::new(px(12), px(12), px(6), px(4)), margin: UiRect::horizontal(px(2)), border: UiRect::bottom(px(3)), flex_shrink: 0.0, ..default() },
+                        BackgroundColor(Color::NONE),
+                        BorderColor::all(Color::NONE),
+                        children![(Text::new(name.clone()), mona.font(600, 12.0), TextColor(INK_DIM))],
+                    ));
                 }
             });
         }
@@ -577,21 +572,41 @@ pub fn top(
             *border = BorderColor::all(edge);
         }
     }
-    for (t, mut bg, children) in &mut tab {
+    for (t, mut line, children) in &mut tab {
         let on = t.0 == cursor.shelf;
-        let want = if on { PAPER } else { Color::NONE };
-        if bg.0 != want {
-            bg.0 = want;
+        let want = if on { crate::style::ACCENT } else { Color::NONE };
+        if line.bottom != want {
+            *line = BorderColor::all(want);
         }
         for child in children.iter() {
             if let Ok(mut ink) = ink.get_mut(child) {
-                let want = if on { ON_PAPER } else { INK_DIM };
+                let want = if on { INK } else { INK_DIM };
                 if ink.0 != want {
                     ink.0 = want;
                 }
             }
         }
     }
+}
+
+/// A key's caps and what it does: large in the pill, small and quiet beside it.
+fn key_hint(b: &mut ChildSpawnerCommands, font: &dyn Fn(&str, u32, f32) -> TextFont, caps: &[&str], label: &str, big: bool) {
+    let (cap_size, label_size, ink) = if big { (12.0, 14.0, INK) } else { (10.0, 12.0, INK_DIM) };
+    b.spawn(Node { padding: UiRect::axes(px(if big { 10 } else { 6 }), px(5)), column_gap: px(7), align_items: AlignItems::Center, ..default() }).with_children(|hint| {
+        hint.spawn(Node { column_gap: px(3), ..default() }).with_children(|row| {
+            for cap in caps {
+                // Play's key in the accent
+                let first = big && matches!(label, "Play" | "Install");
+                row.spawn((
+                    Node { min_width: px(if big { 26 } else { 22 }), height: px(if big { 22 } else { 18 }), padding: UiRect::horizontal(px(5)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(6)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
+                    BackgroundColor(if first { crate::style::ACCENT } else { Color::NONE }),
+                    BorderColor::all(if first { crate::style::ACCENT } else { Color::srgba(1.0, 1.0, 1.0, if big { 0.55 } else { 0.35 }) }),
+                    children![(Text::new(*cap), font(cap, 600, cap_size), TextColor(if first { ON_PAPER } else { ink }))],
+                ));
+            }
+        });
+        hint.spawn((Text::new(label.to_string()), font(label, if big { 600 } else { 500 }, label_size), TextColor(ink)));
+    });
 }
 
 /// The keys' bar: it follows what was pressed last, the keyboard's keys or the pad's.
@@ -679,20 +694,22 @@ pub fn hints(
     let list: Vec<(Vec<&str>, &str)> = if prompts.pad { PAD_KEYS.iter().map(|(caps, label)| (caps.iter().map(|c| settings.cap(c)).collect(), play(*label))).collect() } else { KEYS.iter().map(|(caps, label)| (caps.to_vec(), play(*label))).collect() };
     // the arrows and the heart aren't in Mona Sans
     let font = |text: &str, weight: u32, size: f32| if text.is_ascii() { mona.font(weight, size) } else { TextFont::from_font_size(FontSize::Px(size)).with_font(face.0.clone()) };
+    let (main, rest): (Vec<_>, Vec<_>) = list.iter().partition(|(_, label)| MAIN_KEYS.contains(label));
     commands.entity(bar).despawn_related::<Children>().with_children(|b| {
-        for (caps, label) in &list {
-            b.spawn(Node { padding: UiRect::axes(px(10), px(5)), column_gap: px(7), align_items: AlignItems::Center, ..default() }).with_children(|hint| {
-                hint.spawn(Node { column_gap: px(3), ..default() }).with_children(|row| {
-                    for cap in caps.iter() {
-                        row.spawn((
-                            Node { min_width: px(22), height: px(18), padding: UiRect::horizontal(px(5)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(5)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
-                            BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.55)),
-                            children![(Text::new(*cap), font(cap, 600, 10.0), TextColor(INK))],
-                        ));
-                    }
-                });
-                hint.spawn((Text::new(*label), font(label, 500, 12.0), TextColor(INK)));
-            });
-        }
+        b.spawn(Node { flex_wrap: FlexWrap::Wrap, flex_shrink: 1.0, max_width: percent(64), row_gap: px(2), ..default() }).with_children(|quiet| {
+            for (caps, label) in &rest {
+                key_hint(quiet, &font, caps, label, false);
+            }
+        });
+        b.spawn((
+            Node { flex_shrink: 0.0, padding: UiRect::axes(px(8), px(6)), column_gap: px(4), border: UiRect::all(px(1)), border_radius: BorderRadius::MAX, ..default() },
+            BackgroundColor(crate::style::GLASS),
+            BorderColor::all(crate::style::GLASS_EDGE),
+        ))
+        .with_children(|pill| {
+            for (caps, label) in &main {
+                key_hint(pill, &font, caps, label, true);
+            }
+        });
     });
 }

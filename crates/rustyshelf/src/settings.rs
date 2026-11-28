@@ -3545,6 +3545,35 @@ fn surface() -> (BackgroundColor, BackgroundGradient) {
     )
 }
 
+/// A cover's swatch made into a backdrop: blurred until no shape of it is left, greyed a little and dark, so only its
+/// colours come through under the text. RGBA, the swatch's size.
+fn soft_wash(rgb: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let mut px: Vec<[f32; 3]> = rgb.chunks(3).map(|p| [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])]).collect();
+    let at = |x: isize, y: isize| (y.clamp(0, h as isize - 1) as usize) * w + x.clamp(0, w as isize - 1) as usize;
+    for _ in 0..4 {
+        for horizontal in [true, false] {
+            let was = px.clone();
+            for y in 0..h as isize {
+                for x in 0..w as isize {
+                    let mut sum = [0.0f32; 3];
+                    for d in -4..=4isize {
+                        let c = was[if horizontal { at(x + d, y) } else { at(x, y + d) }];
+                        (0..3).for_each(|i| sum[i] += c[i]);
+                    }
+                    px[at(x, y)] = sum.map(|v| v / 9.0);
+                }
+            }
+        }
+    }
+    px.iter()
+        .flat_map(|c| {
+            let grey = (c[0] + c[1] + c[2]) / 3.0;
+            let [r, g, b] = c.map(|v| ((grey + (v - grey) * 0.75) * 0.42).clamp(0.0, 255.0) as u8);
+            [r, g, b, 255]
+        })
+        .collect()
+}
+
 /// How a page is laid out, as the Electron app has that screen.
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
@@ -3892,16 +3921,16 @@ pub fn draw(
         }
         *soft = swatch.0.clone().map(|rgb| {
             let (w, h) = rustyshelf_core::themes::SWATCH;
-            let rgba: Vec<u8> = rgb.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
-            (rgb, images.add(crate::loading::to_image(w as u32, h as u32, rgba)))
+            let wash = soft_wash(&rgb, w, h);
+            (rgb, images.add(crate::loading::to_image(w as u32, h as u32, wash)))
         });
     }
     if let Some((_, wash)) = soft.as_ref().filter(|_| look != Look::Setup) {
         ui.with_children(|p| {
-            p.spawn((Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() }, ImageNode { image: wash.clone(), color: Color::srgba(1.0, 1.0, 1.0, 0.55), image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }));
+            p.spawn((Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() }, ImageNode { image: wash.clone(), image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }));
             p.spawn((
                 Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
-                BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(Color::srgba(0.02, 0.016, 0.035, 0.82), percent(0)), ColorStop::new(Color::srgba(0.02, 0.016, 0.035, 0.35), percent(100))])),
+                BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(Color::srgba(0.02, 0.016, 0.035, 0.7), percent(0)), ColorStop::new(Color::srgba(0.02, 0.016, 0.035, 0.3), percent(100))])),
             ));
         });
     }
@@ -4051,8 +4080,10 @@ pub fn draw(
         }
         Look::Settings => {
             let lead = if page.lead.is_empty() { None } else { Some(t(&page.lead)) };
-            p.spawn(Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(dp(64.0), dp(64.0), dp(36.0), dp(40.0)), ..default() }).with_children(|col| {
-                // opened from the shelf there are no tabs: the way here instead
+            // (under the sections the first step is the section itself)
+            let trail: Vec<String> = s.stack.iter().enumerate().map(|(i, (screen, _))| if i == 0 && root { t(tab) } else { t(&s.page_of(screen).title) }).collect();
+            p.spawn((motion::Content, UiTransform::default(), Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(dp(64.0), dp(64.0), dp(36.0), dp(40.0)), ..default() })).with_children(|col| {
+                // on a page under a section, or opened from the shelf: the way here instead of the sections
                 col.spawn(Node { align_items: AlignItems::Center, column_gap: dp(34.0), flex_shrink: 0.0, min_height: dp(58.0), ..default() }).with_children(|top| {
                     let shoulder = |top: &mut ChildSpawnerCommands, caps: Vec<String>| {
                         top.spawn(Node { column_gap: dp(4.0), ..default() }).with_children(|row| {
@@ -4065,22 +4096,17 @@ pub fn draw(
                             }
                         });
                     };
-                    if root {
-                        if tabs {
-                            shoulder(top, k(&["PgUp"], &[s.cap("L1")]));
-                        }
+                    if tabs {
+                        shoulder(top, k(&["PgUp"], &[s.cap("L1")]));
                         for (i, name) in TABS.iter().enumerate() {
                             let on = i == s.tab % TABS.len();
                             top.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: dp(8.0), padding: UiRect::top(dp(12.0)), ..default() }).with_children(|it| {
                                 it.spawn((Text::new(t(name)), font(if on { 700 } else { 500 }, 22.0), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
-                                it.spawn((Node { width: percent(100), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(if on && tabs { S_ACC } else if on { S_DIM } else { Color::NONE })));
+                                it.spawn((Node { width: percent(100), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(if on { S_ACC } else { Color::NONE })));
                             });
                         }
-                        if tabs {
-                            shoulder(top, k(&["PgDn"], &[s.cap("R1")]));
-                        }
+                        shoulder(top, k(&["PgDn"], &[s.cap("R1")]));
                     } else {
-                        let trail: Vec<String> = s.stack.iter().map(|(screen, _)| t(&s.page_of(screen).title)).collect();
                         for (i, name) in trail.iter().enumerate() {
                             let last = i + 1 == trail.len();
                             if i > 0 {
@@ -4094,7 +4120,8 @@ pub fn draw(
                 });
                 col.spawn((motion::PageBody, UiTransform::default(), Node { flex_grow: 1.0, min_height: px(0), column_gap: dp(56.0), margin: UiRect::top(dp(34.0)), ..default() })).with_children(|body| {
                     body.spawn(Node { width: percent(36), flex_shrink: 0.0, flex_direction: FlexDirection::Column, ..default() }).with_children(|left| {
-                        let eyebrow = if tabs { format!("{} · {} / {}", upper(&lang, &t(group_of(tab).0)), s.tab % TABS.len() + 1, TABS.len()) } else { upper(&lang, &t("Settings")) };
+                        let up = trail.iter().rev().nth(1).cloned().unwrap_or_else(|| t("Settings"));
+                        let eyebrow = if tabs { format!("{} · {} / {}", upper(&lang, &t(group_of(tab).0)), s.tab % TABS.len() + 1, TABS.len()) } else { upper(&lang, &up) };
                         left.spawn((Text::new(eyebrow), font(700, 15.0), TextColor(S_DIM)));
                         left.spawn((Node { margin: UiRect::top(dp(8.0)), ..default() }, Text::new(if tabs { t(tab) } else { t(&page.title) }), wide(800, 76.0), TextColor(S_INK)));
                         if let Some(lead) = lead {

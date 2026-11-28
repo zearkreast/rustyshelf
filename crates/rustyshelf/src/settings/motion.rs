@@ -17,8 +17,8 @@ const SCROLL: f32 = 0.22;
 const VALUE: f32 = 0.18;
 const KNOB: f32 = 0.34;
 const PRESS: f32 = 0.16;
-const OPEN: f32 = 0.26;
-const CLOSE: f32 = 0.2;
+const OPEN: f32 = 0.34;
+const CLOSE: f32 = 0.28;
 const ENTER: f32 = 0.16;
 /// Details' page coming in from the right (details2.css #details)
 const DETAILS: f32 = 0.55;
@@ -96,6 +96,16 @@ pub struct PressedRow;
 /// A page coming in: from below, or (Details) from the right.
 #[derive(Component)]
 pub struct PageBody;
+
+/// What's over the backdrop: it comes in after the backdrop and goes before it, rising and sinking a little, so
+/// the two never cross-fade into a ghost of the page over the shelf.
+#[derive(Component)]
+pub struct Content;
+
+/// How far the content is in, at `k` of the backdrop's fade: it waits for the first `from` of it.
+fn content_at(k: f32, from: f32) -> f32 {
+    ((k - from) / (1.0 - from)).clamp(0.0, 1.0)
+}
 
 /// A Settings that's closing, fading out from when.
 #[derive(Component)]
@@ -304,6 +314,8 @@ pub fn fade(
     mut s: ResMut<Settings>,
     roots: Query<(Entity, Option<&Closing>), With<SettingsUi>>,
     pages: Query<Entity, With<PageBody>>,
+    contents: Query<Entity, With<Content>>,
+    mut lifts: Query<&mut UiTransform, (With<Content>, Without<PageBody>)>,
     lit: Query<Entity, Or<(With<ChosenRow>, With<Highlight>)>>,
     children: Query<&Children>,
     mut colours: motion::FadeColours,
@@ -319,7 +331,9 @@ pub fn fade(
                 if k <= 0.0 {
                     commands.entity(root).try_despawn();
                 } else {
-                    motion::fade_tree(root, k, &|_| 1.0, &children, &mut colours, &mut commands);
+                    let inner = content_at(k, 0.45);
+                    lift(root, inner, &children, &mut lifts);
+                    motion::fade_tree(root, k, &|e| if contents.contains(e) { inner / k } else { 1.0 }, &children, &mut colours, &mut commands);
                 }
             }
             None => {
@@ -327,9 +341,11 @@ pub fn fade(
                 let open = motion::progress(now, m.opened_at, length(OPEN), FADE).min(1.0);
                 let page = if m.details { motion::progress(now, m.page_at + 0.06, length(0.35), FADE) } else { 0.35 + 0.65 * motion::progress(now, m.page_at, length(ENTER), OUT) }.clamp(0.0, 1.0);
                 let peek = m.peek_level(now);
+                let inner = content_at(open, 0.3);
+                lift(root, inner, &children, &mut lifts);
                 if open < 1.0 || page < 1.0 || peek.is_some() || m.fading {
                     fading = open < 1.0 || page < 1.0 || peek.is_some();
-                    motion::fade_tree(root, open * peek.unwrap_or(1.0), &|e| if pages.contains(e) { page } else { 1.0 }, &children, &mut colours, &mut commands);
+                    motion::fade_tree(root, open * peek.unwrap_or(1.0), &|e| if pages.contains(e) { page } else if contents.contains(e) { inner / open.max(1e-4) } else { 1.0 }, &children, &mut colours, &mut commands);
                     // the row being changed stays readable over the shelf
                     if peek.is_some() {
                         for e in &lit {
@@ -345,6 +361,19 @@ pub fn fade(
         }
     }
     s.motion.fading = fading;
+}
+
+/// The content `inner` of the way in: lower and a touch smaller until it's there.
+fn lift(root: Entity, inner: f32, children: &Query<&Children>, lifts: &mut Query<&mut UiTransform, (With<Content>, Without<PageBody>)>) {
+    for kid in children.get(root).into_iter().flatten() {
+        if let Ok(mut t) = lifts.get_mut(*kid) {
+            let (y, scale) = (Val2::px(0.0, 22.0 * (1.0 - inner)), Vec2::splat(0.985 + 0.015 * inner));
+            if t.translation != y || t.scale != scale {
+                t.translation = y;
+                t.scale = scale;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
