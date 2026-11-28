@@ -19,7 +19,8 @@
 </div>
 
 Jogos de console emulados, jogos da Steam e outros jogos de PC ficam lado a lado como caixas de verdade em uma estante,
-e se jogam com um só controle.
+e se jogam com um só controle. As configurações, a estante e os menus ficam sobre vidro escuro com um destaque cor de
+ferrugem e um só conjunto de ícones; a aba de cada console usa as cores, o letreiro ou o logo dele.
 
 > **Esta branch é o aplicativo nativo, em Rust.** Parte do aplicativo Electron ainda não chegou a ele. O aplicativo Electron a partir do qual
 > ele é reescrito (e o seu aplicativo Android, feito com Capacitor) está na branch

@@ -19,7 +19,8 @@
 </div>
 
 Les jeux de console émulés, les jeux Steam et autres jeux PC se tiennent côte à côte comme de vraies boîtes sur une
-étagère, et se jouent avec une seule manette.
+étagère, et se jouent avec une seule manette. Les réglages, l'étagère et les menus reposent sur du verre sombre avec
+un accent rouille et un seul jeu d'icônes ; l'onglet de chaque console porte ses couleurs, son lettrage ou son logo.
 
 > **Cette branche est l'application native, en Rust.** Une partie de l'application Electron n'y est pas encore. L'application Electron dont
 > elle est réécrite (et son application Android, faite avec Capacitor) se trouve sur la branche

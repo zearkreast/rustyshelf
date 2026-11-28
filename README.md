@@ -29,6 +29,8 @@ controller.
 
 - **A shelf of real boxes.** Every game stands in its console's own case, with front, spine and back. Turn it round or
   hold it up and turn it freely.
+- **One look throughout.** Settings, the shelf and the menus on dark glass with a rust accent and one set of icons;
+  each console's tab wears its colours, its lettering or its logo.
 - **One controller for everything.** Browse, start a game, open the Home menu over it and come back to the shelf without
   touching a keyboard.
 - **Console games through your emulators.** RustyShelf finds them, or you point it at them.
@@ -76,6 +78,9 @@ Boxshelf's work, by its author. What the forks added is tagged **[fork]** in the
 **Manuals:** [Internet Archive](https://archive.org) collections and [GamesDatabase.org](https://www.gamesdatabase.org).
 Box art and manuals are © their publishers.
 **Fonts:** SIL Open Font License (see `crates/rustyshelf-core/assets/fonts`).
+**Icons:** [Lucide](https://lucide.dev) (ISC licence).
+**Console logos** (only when you choose one): [Wikimedia Commons](https://commons.wikimedia.org), Public domain or CC0;
+the consoles' names and logos belong to their owners.
 **PC games:** [legendary](https://github.com/derrod/legendary) and [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher).
 **Bundled libraries** and their licences: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

@@ -38,8 +38,6 @@ settings and data, so a setup made in either works in both. The Museum stays Ele
 RustyShelf is a native app in Rust, in `crates/` (a Cargo workspace built with [Bevy](https://bevy.org/)). It isn't
 complete yet.
 
-[Bevy](https://bevy.org/)). It isn't a replacement yet; install and use the Electron app above.
-
 **What works so far:**
 
 - Reads the same settings as the Electron app (`data\config.json`), so a setup made in either works in both.
@@ -50,13 +48,13 @@ complete yet.
 - Shows them with their box art on the shelf as the Electron app lays it out, one console at a time: the chosen
   game's case forward in the middle, the others in two angled stacks beside it with their spines out, each in its
   console's own case (the Electron app's table of case shapes and colours), under the same plastic shine and glow.
-  Behind them is the colour theme's backdrop (Settings → Display → Theme; all eighteen, with what moves in them:
+  Behind them is the colour theme's backdrop (Settings → Look → Theme; all eighteen, with what moves in them:
   Spectrum's ribbons and dust, Arcade's stars and mountains, Aurora's curtains and the rest), in the console's
   colour and washed with the chosen cover's (in Spectrum and Classic; Blur makes the softened cover the whole
   backdrop, and Artwork shows the game's own wide art sharp where it has some on disk, else its cover standing
   at the right), the floor mirroring the cases. Custom themes work as in the Electron
   app: each folder in `Custom themes` with a picture named `background` is a theme (with pictures for single
-  consoles and a `theme.json`), the same three examples are written the first time, and Settings → Display →
+  consoles and a `theme.json`), the same three examples are written the first time, and Settings → Look →
   Make a theme from a picture makes one of a picture of yours. Over them: the console's name in its own lettering, the consoles' tabs, the clock, the chosen game's
   title, and the bar of keys (the keyboard's, or the pad's once a pad is used), all as the Electron app sets them.
   A shelf has the Electron app's own cases among its games: Surprise me (Enter or R lands on a game, Enter again
@@ -154,12 +152,26 @@ complete yet.
 - Has the Electron app's two panels over the shelf: the Sort panel (G, or Menu held), a card at the top with the
   order and the filter as rows of chips, applied as they change; and the quick menu (Menu, Tab, or a finger held on
   the shelf), sliding in at the right while the shelf steps aside, with the chosen game, its Favorite / Details /
-  Manual (when it has one) / Box art / Hide tiles, and Find a game, the volume (← →), Sort & filter's chips, Trophies, Updates, Settings and
-  Power (Exit RustyShelf, Sleep, and Restart and Shut down pressed twice). A white pill glides between its rows.
+  Inspect / Manual (when it has one) / Box art / Hide tiles, and Find a game, the volume (← →), Sort & filter's chips, Trophies, Updates, Settings and
+  Power (Exit RustyShelf, Sleep, and Restart and Shut down pressed twice). The chosen row is a lighter tile with a
+  ring of the accent that glides between the rows.
 - Has Settings → Shelf → Console order: each shelf moves up (←) or down (→) the list, and the shelves along the top
   follow at once (`ui.shelfOrder`, which the Electron app reads too); Reset puts RustyShelf's own order back.
   Settings → Shelf → Console tabs takes a console's tab away from the top (`ui.hiddenTabs`); its games stay on Home,
   your shelves and in Find (from rizaf20's fork).
+- Shows each console's tab along the top in the band its cases carry, faded unless it's the chosen one, and the other
+  shelves (Home, All games, Favorites, PC, Custom, collections…) with an icon and their name. Settings → Shelf →
+  Tab look (`ui.tabLook`) switches to Badges, Lettering (the names as the shelf letters them) or Your logos. A
+  console's logo is chosen on its own page (Settings → the console → Logo): one of the official logos the Electron
+  app listed for ten consoles (Public domain or CC0 on Wikimedia Commons, downloaded only when chosen and kept a week
+  in `data\logo-find`), or a picture of your own. It goes in `themes\<console>\logo.png` (or .svg, .webp, .jpg),
+  the Electron app's place for it; a console without one keeps its band, and a logo with a see-through ground is
+  drawn in the tabs' light ink.
+- Has one look on every screen: Settings has its sections along the top (PgUp / PgDn, L1 / R1), the page's name
+  large on the left with what the chosen row does, and its rows as tiles on a pane of dark glass over a blur of the
+  chosen game's cover; the chosen thing has a ring of the rust accent. The quick menu, the Power tiles, the Home menu,
+  Settings, Details, messages and the phone page share one set of line icons (Lucide's, with the accent washed
+  under their shapes).
 - Takes text from the keyboard or, with a pad, from an on-screen keyboard: each console's launch options and
   emulator options (Settings → the console → Emulator & advanced, which also opens the emulator on its own, holds the
   GameCube startup and Kyty's launcher switch, and the console's own art folder), and the RetroArch core a console
@@ -203,7 +215,7 @@ complete yet.
   played is skipped. Opus files aren't played yet.
 - Reads the MIDI files in the Songs folder as songs for the Melody voice, as the Electron app does (the top line as
   the tune, the bass under it as the chords), with or without the built-in songs.
-- Shows what you're playing on Discord, when Settings → Display has it on with your Discord application id.
+- Shows what you're playing on Discord, when Settings → Look has it on with your Discord application id.
 - On Linux, puts the installed Flatpak games (the Flatpak apps marked as games: recomps and ports from Flathub) on
   the PC shelf, started with the launcher Flatpak made for each; emulators and game launchers are left out, and
   Settings → PC → Flatpak games turns it off (from Spadfinn's fork).

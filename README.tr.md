@@ -19,7 +19,8 @@
 </div>
 
 Emülatörle oynanan konsol oyunları, Steam ve diğer PC oyunları bir rafta gerçek kutular olarak yan yana durur; hepsi
-tek bir oyun koluyla oynanır.
+tek bir oyun koluyla oynanır. Ayarlar, raf ve menüler pas rengi vurgulu koyu cam üzerinde, tek bir simge setiyle durur;
+her konsolun sekmesi kendi renklerini, yazısını ya da logosunu taşır.
 
 > **Bu dal Rust ile yazılmış yerel uygulamadır.** Electron uygulamasındaki her şey henüz gelmedi. Yeniden yazıldığı Electron
 > uygulaması (ve Capacitor ile yapılmış Android uygulaması)
@@ -29,8 +30,9 @@ tek bir oyun koluyla oynanır.
 ## Kurulum
 
 Windows, Linux ve Android sürümleri [sürümler sayfasında](https://github.com/zearkreast/rustyshelf/releases):
-`RustyShelf-<sürüm>-windows.exe` (kurulumsuz), `RustyShelf-<sürüm>-linux.AppImage` ve
-`RustyShelf-<sürüm>-android.apk`. Ya da kaynaktan çalıştırın:
+`RustyShelf-<sürüm>-windows-setup.exe` (yalnızca sizin kullanıcınız için, yönetici izni istemeyen bir kurulum) ya da
+`RustyShelf-<sürüm>-windows.zip` (istediğiniz yere açın: RustyShelf klasörü uygulamayı ve birlikte kalan `data`
+klasörünü taşır), `RustyShelf-<sürüm>-linux.AppImage` ve `RustyShelf-<sürüm>-android.apk`. Ya da kaynaktan çalıştırın:
 
 ```bash
 cargo run -p rustyshelf --release -- --windowed
@@ -52,7 +54,7 @@ işaretlidir.
 
 ## Emeği geçenler ve lisans
 
-Kutu resmi ve kılavuz kaynakları, yazı tipleri, kütüphaneler ve katkıda bulunanlar
+Kutu resmi ve kılavuz kaynakları, yazı tipleri, simgeler, kütüphaneler ve katkıda bulunanlar
 [İngilizce README'nin Credits bölümünde](README.md#credits) listelenir.
 
 RustyShelf özgür yazılımdır: GNU Genel Kamu Lisansı sürüm 3 ([LICENSE](LICENSE)) koşullarıyla dağıtabilir ve

@@ -44,6 +44,7 @@ These need no sign-in. They send the name of a game (or its Steam app id) and ge
 | GameTDB, Super Mario Wiki | Switch and 3DS box scans | Only when no other source had the part, kept a week |
 | gamesdatabase.org, archive.org | Game manuals | Only when you look for or download a manual |
 | libretro buildbot | A RetroArch core | Only when you press to download it (Windows) |
+| Wikimedia Commons (`upload.wikimedia.org`, `thumb.wikimedia.org`) | A console's official logo (nothing about you or your games) | Only when you choose one in Settings → a console → Logo, kept a week |
 | umu (`umu.openwinecomponents.org`) | A game's store and id, for its Proton fixes | Linux, when a Windows game starts through umu-run |
 
 Each request carries the user agent `RustyShelf` and your IP address, as any web request does.
