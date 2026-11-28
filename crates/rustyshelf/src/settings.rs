@@ -4030,7 +4030,25 @@ pub fn draw(
             ))
             .with_children(|side| {
                 side.spawn((Node { margin: UiRect::new(dp(14.0), px(0), px(0), dp(18.0)), ..default() }, Text::new(upper(&lang, &t("Settings"))), font(800, 15.0), TextColor(S_DIM)));
+                // opened from the shelf (Details, Find, Trophies …), with no tabs: the way here instead, this page last
                 if !root {
+                    let trail: Vec<String> = s.stack.iter().map(|(screen, _)| s.page_of(screen).title).collect();
+                    for (i, name) in trail.iter().enumerate() {
+                        let on = i + 1 == trail.len();
+                        side.spawn((
+                            Node { height: dp(46.0), flex_shrink: 0.0, align_items: AlignItems::Center, padding: UiRect::horizontal(dp(18.0)), margin: UiRect::left(dp(i.min(4) as f32 * 14.0)), border_radius: BorderRadius::all(dp(14.0)), overflow: Overflow::clip_x(), ..default() },
+                            BackgroundColor(if on { Color::srgba(1.0, 1.0, 1.0, 0.06) } else { Color::NONE }),
+                        ))
+                        .with_children(|it| {
+                            if on {
+                                it.spawn((Node { position_type: PositionType::Absolute, left: px(0), top: dp(10.0), bottom: dp(10.0), width: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(S_ACC)));
+                            }
+                            let name = if i > 0 { format!("› {}", t(name)) } else { t(name) };
+                            it.spawn((Text::new(name), font(500, if on { 21.0 } else { 19.0 }), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
+                        });
+                    }
+                    side.spawn(Node { flex_grow: 1.0, ..default() });
+                    side.spawn((Node { margin: UiRect::left(dp(14.0)), ..default() }, Text::new(format!("RustyShelf {}", rustyshelf_core::VERSION)), font(500, 13.0), TextColor(S_FAINT)));
                     return;
                 }
                 for (i, name) in TABS.iter().enumerate() {
