@@ -584,7 +584,7 @@ pub fn top(
                 *logos = (settings.logo_gen(), Default::default());
             }
             for (sid, _) in &shelves {
-                logos.1.entry(sid.clone()).or_insert_with(|| settings.console_logo(sid).and_then(|f| logo_picture(&f)).map(|(w, h, px)| images.add(to_image(w, h, px))));
+                logos.1.entry(sid.clone()).or_insert_with(|| settings.console_logo(sid).and_then(|f| logo_picture(&f)).map(one_ink).map(|(w, h, px)| images.add(to_image(w, h, px))));
             }
         }
         if let Ok((bar, ..)) = tabs.single() {
@@ -701,6 +701,17 @@ fn logo_picture(f: &std::path::Path) -> Option<(u32, u32, Vec<u8>)> {
         return Some((p.width, p.height, p.rgba));
     }
     crate::loading::decode(f, 64)
+}
+
+/// A logo with a see-through ground drawn in one light ink, as the tabs' words are: official logos are often dark
+/// or in colours that vanish on the bar.
+fn one_ink((w, h, mut px): (u32, u32, Vec<u8>)) -> (u32, u32, Vec<u8>) {
+    if px.as_chunks::<4>().0.iter().any(|p| p[3] < 200) {
+        for p in px.as_chunks_mut::<4>().0 {
+            p[..3].copy_from_slice(&[243, 245, 251]);
+        }
+    }
+    (w, h, px)
 }
 
 /// A key's caps and what it does: large in the pill, small and quiet beside it.

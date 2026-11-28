@@ -264,8 +264,6 @@ fn row_icon(label: &str, value: &str) -> Option<&'static str> {
         "ScreenScraper" => "scan",
         "RomM" => "download",
         "Back to the shelf" => "back",
-        "A picture of your own" => "folder",
-        "Remove the logo" => "quitapp",
         "From" => match value {
             "RetroAchievements" => "ach",
             "Steam" => "store",
@@ -3763,6 +3761,8 @@ const MOST_ROWS: usize = 80;
 #[allow(clippy::too_many_arguments)]
 fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, width: f32, font: Fonts, t: &dyn Fn(&str) -> String, mv: &ListMotion) {
     let n = page.rows.len();
+    // a row's icon only on a page with a few of them, so one or two don't stand out on their own
+    let iconned = page.rows.iter().filter(|r| r.label != "Back to the shelf" && row_icon(&r.label, &r.value).is_some()).count() >= 3;
     let lo = at.saturating_sub(MOST_ROWS / 2).max(from).min(n.saturating_sub(MOST_ROWS).max(from));
     let hi = (lo + MOST_ROWS).min(n);
     let more = || Node { height: dp(18.0), flex_shrink: 0.0, justify_content: JustifyContent::Center, max_width: dp(width), ..default() };
@@ -3846,7 +3846,7 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                             l.spawn(label);
                         });
                     }
-                    None => match sign.or(row_icon(&row.label, &row.value).filter(|_| !toggle).map(|i| (i, true))) {
+                    None => match sign.or(row_icon(&row.label, &row.value).filter(|_| (iconned || row.label == "From") && !toggle).map(|i| (i, true))) {
                         Some((icon, lit)) => {
                             r.spawn(Node { align_items: AlignItems::Center, column_gap: dp(16.0), flex_shrink: 1.0, min_width: px(0), ..default() }).with_children(|l| {
                                 l.spawn(crate::icons::node(icon, if !lit { Tone::Dim } else if chosen || sign.is_some() { Tone::Lit } else { Tone::Dim }, dp(26.0)));
