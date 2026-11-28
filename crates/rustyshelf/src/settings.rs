@@ -230,7 +230,13 @@ fn restart_into(program: &Path) {
 /// `ui.tabLook`'s values and their names
 const TAB_LOOKS: [(&str, &str); 3] = [("badge", "Badges"), ("lettering", "Lettering"), ("logo", "Your logos")];
 
-const TABS: [&str; 8] = ["Library", "Look", "Sound", "Box art & media", "Controls", "Shelf", "Accounts", "System"];
+const TABS: [&str; 9] = ["Library", "Look", "Sound", "Box art & media", "Controls", "Shelf", "Playing", "Accounts", "System"];
+/// Display's and Controller's rows that the Shelf and Playing tabs show instead of Look and Controls
+const SHELF_ROWS: &[&str] = &["Open into", "All games shelf", "Favorites shelf", "Surprise me", "Emulator case"];
+const IDLE_ROWS: &[&str] = &["Attract mode", "Attract mode starts after", "Attract mode pace", "Attract mode visits other consoles", "Dim the screen after"];
+const START_ROWS: &[&str] = &["Opening", "Seamless play"];
+const LEAVING_ROWS: &[&str] = &["Quit combo", "Home menu", "Home menu layout"];
+const DISCORD_ROWS: &[&str] = &["Show what I'm playing on Discord", "Discord application ID"];
 
 /// A mark a text starts with (✓, ♥, ★, ☆) as an icon, whether it's lit, and the text after it.
 fn mark(text: &str) -> (Option<(&'static str, bool)>, &str) {
@@ -285,6 +291,7 @@ fn tab_icon(tab: &str) -> &'static str {
         "Box art & media" => "media",
         "Controls" => "controls",
         "Shelf" => "shelf",
+        "Playing" => "resume",
         "Accounts" => "accounts",
         _ => "system",
     }
@@ -1612,6 +1619,9 @@ impl Settings {
             Row { label: label.to_string(), value, hint: hint.to_string(), press: Some(Box::new(move |s: &mut Settings| s.go(to.clone()))), step: None }
         };
         let rows_of = |screen: Screen| self.page_of(&screen).rows;
+        // a page's rows by their labels, in the page's order, or all of them but those
+        let only = |screen: Screen, labels: &[&str]| rows_of(screen).into_iter().filter(|r| labels.contains(&r.label.as_str())).collect::<Vec<Row>>();
+        let without = |screen: Screen, labels: &[&[&str]]| rows_of(screen).into_iter().filter(|r| !labels.iter().any(|l| l.contains(&r.label.as_str()))).collect::<Vec<Row>>();
         let (lead, mut rows) = match TABS[self.tab % TABS.len()] {
             "Library" => {
                 let mut rows = self.attention_rows();
@@ -1632,17 +1642,22 @@ impl Settings {
                 ]);
                 ("Your consoles, their emulators and your games: where RustyShelf finds them and what goes on the shelves.", rows)
             }
-            "Look" => ("How RustyShelf looks and moves: theme, size, clock and effects.", rows_of(Screen::Display)),
+            "Look" => ("How RustyShelf looks and moves: theme, size, clock and effects.", without(Screen::Display, &[SHELF_ROWS, IDLE_ROWS, START_ROWS, DISCORD_ROWS])),
             "Sound" => ("Interface sounds, menu music and songs.", rows_of(Screen::Sound)),
             "Box art & media" => ("Covers and manuals: where they come from and when they download.", rows_of(Screen::BoxArt)),
             "Controls" => {
-                let mut rows = rows_of(Screen::Controller);
+                let mut rows = without(Screen::Controller, &[LEAVING_ROWS]);
                 rows.push(open("Phone companion", on_off(self.phone.as_ref().is_some_and(|p| p.state().enabled)), "A phone on your home network as a remote, a keyboard and a second look at your games", Screen::Phone));
-                ("Your controller, and how to leave a game.", rows)
+                ("Your controller, the Wii remote and your phone.", rows)
             }
-            "Shelf" => (
-                "What the shelf shows.",
-                vec![
+            "Playing" => {
+                let mut rows = only(Screen::Display, START_ROWS);
+                rows.extend(only(Screen::Controller, LEAVING_ROWS));
+                rows.extend(only(Screen::Display, DISCORD_ROWS));
+                ("What happens as a game starts and while it runs: its opening, leaving it, the Home menu and Discord.", rows)
+            }
+            "Shelf" => {
+                let mut rows = vec![
                     open("Shelf", String::new(), "The order of every shelf, and which games they show", Screen::Shelf),
                     open("Console order", "Reorder".into(), "The order of the consoles along the top. Home always comes first.", Screen::ShelfOrder),
                     open(
@@ -1663,8 +1678,12 @@ impl Settings {
                             cycle(&["ui", "tabLook"], TAB_LOOKS.iter().map(|l| json!(l.0)).collect(), at),
                         )
                     },
-                ],
-            ),
+                ];
+                rows.extend(only(Screen::Display, SHELF_ROWS));
+                rows.push(Row { label: "— When it's idle —".into(), ..Row::default() });
+                rows.extend(only(Screen::Display, IDLE_ROWS));
+                ("What the shelf shows, and what it does while it's left alone.", rows)
+            }
             "Accounts" => ("Sign-ins and keys that add art, achievements and features.", rows_of(Screen::Accounts)),
             _ => ("Updates, your settings themselves, and Kid mode.", rows_of(Screen::System)),
         };
@@ -3601,6 +3620,7 @@ fn group_of(tab: &str) -> (&'static str, bool) {
         "Box art & media" => ("Library", true),
         "Controls" => ("RustyShelf", true),
         "Shelf" => ("RustyShelf", false),
+        "Playing" => ("RustyShelf", false),
         "Accounts" => ("System", true),
         _ => ("System", false),
     }
@@ -4369,7 +4389,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_opens_on_eight_tabs_that_go_round() {
+    fn settings_opens_on_nine_tabs_that_go_round() {
         let mut s = Settings { wizard: false, stack: vec![(Screen::Root, 0)], ..Settings::default() };
         s.cfg = json!({ "systems": { "ps2": { "enabled": true, "emulator": "", "romDirs": [] } }, "ui": {} });
         let mut seen = Vec::new();

@@ -191,7 +191,7 @@ complete yet.
   first run's switch): the controller, the Home menu's hotkeys, one BIOS folder, a graphics preset and no quit
   questions for RetroArch, Dolphin, DuckStation, PCSX2 and PPSSPP, each file backed up first, with Undo. The page
   also shows the console's RetroArch core (and downloads it) and checks its BIOS files.
-- Closes a running game with the quit combo (L3 + R3 unless Settings → Controller says otherwise), held for about
+- Closes a running game with the quit combo (L3 + R3 unless Settings → Playing → Quit combo says otherwise), held for about
   a second: the emulator is asked to close as a click on its X does, and ended if it's still there eight seconds
   later. On Windows the pads are read through XInput while the game is in front, and the combo only counts while the
   game or RustyShelf is; held on the shelf, it closes RustyShelf.
@@ -215,7 +215,7 @@ complete yet.
   played is skipped. Opus files aren't played yet.
 - Reads the MIDI files in the Songs folder as songs for the Melody voice, as the Electron app does (the top line as
   the tune, the bass under it as the chords), with or without the built-in songs.
-- Shows what you're playing on Discord, when Settings → Look has it on with your Discord application id.
+- Shows what you're playing on Discord, when Settings → Playing has it on with your Discord application id.
 - On Linux, puts the installed Flatpak games (the Flatpak apps marked as games: recomps and ports from Flathub) on
   the PC shelf, started with the launcher Flatpak made for each; emulators and game launchers are left out, and
   Settings → PC → Flatpak games turns it off (from Spadfinn's fork).
@@ -328,7 +328,7 @@ complete yet.
   face button confirms and the bottom one goes back, on every screen. A pad Windows shows as an Xbox 360 one is
   asked about as the Electron app asks: the real controllers plugged in (USB or Bluetooth) say whether a
   PlayStation or Switch pad is behind Steam Input or DS4Windows.
-- Plays an opening before a console game when Settings → Look → Opening is on (off unless switched on): the case
+- Plays an opening before a console game when Settings → Playing → Opening is on (off unless switched on): the case
   comes up and opens, the disc (or cartridge) comes out, a disc spins up faster and faster, and a burst of light goes
   dark as the game starts. Any key, button or click skips to the game; Short plays it faster (from romain167's fork).
 - Has Inspect (V, the right stick's click, a double-click on the shelf, the quick menu's Inspect tile or Details →
