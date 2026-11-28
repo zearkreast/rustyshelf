@@ -224,6 +224,13 @@ pub fn match_title(names: &[&str], title: &str, art: &dyn Fn(usize) -> usize, ex
     best
 }
 
+/// The entry listed under the title exactly, or under one of its other names (the title without an edition's words):
+/// no close calls. For a PC game's console box: "Portal 2: Community Edition", a game of its own, must not take
+/// Portal 2's.
+pub fn match_name_exact(names: &[&str], title: &str, art: &dyn Fn(usize) -> usize) -> Option<usize> {
+    lookup_names(title).iter().find_map(|t| match_title(names, t, art, true))
+}
+
 /// The best entry for a title or, when nothing is close, the first of its other names that's listed exactly.
 pub fn match_name(names: &[&str], title: &str, art: &dyn Fn(usize) -> usize) -> Option<usize> {
     let looked = lookup_names(title);

@@ -115,7 +115,7 @@ pub fn console_boxes(data: &Path, title: &str, region: &str) -> Vec<ConsoleBox> 
         let Some(shard) = idx.platform(platform) else { continue };
         let names: Vec<&str> = shard.games.iter().map(|g| g.n.as_str()).collect();
         let fronts = |i: usize| shard.images.get(&shard.games[i].id).map_or(0, |l| l.iter().filter(|im| im.r#type == "Box - Front").count());
-        let Some(hit) = covers::match_name(&names, title, &fronts).map(|i| &shard.games[i]) else { continue };
+        let Some(hit) = covers::match_name_exact(&names, title, &fronts).map(|i| &shard.games[i]) else { continue };
         let all = shard.images.get(&hit.id).map_or(&[][..], Vec::as_slice);
         let first = |kind: &str| covers::pick_images(all, kind, region).first().map(|im| covers::lb_url(&im.file));
         let Some(front) = first("Box - Front") else { continue };
@@ -152,11 +152,33 @@ pub(crate) fn download(url: &str) -> Option<Vec<u8>> {
     crate::net::get_picture(url, std::time::Duration::from_secs(15), 25_000_000)
 }
 
+/// Once: the console boxes kept from before boxes were taken only for an exact title are looked up again, and one
+/// that isn't the box its title gives now (another game's, as "Portal 2: Community Edition" got Portal 2's) is taken
+/// off, to be made again or not at all.
+fn recheck_console_boxes(data: &Path, games: &[(&str, &str)], region: &str) {
+    let mark = data.join("pc-console-covers").join(".exact");
+    if mark.exists() || crate::boxart::ready_index(&crate::paths::boxart_cache(data)).is_none() {
+        return;
+    }
+    for (id, title) in games.iter().filter(|(id, _)| console_cover(data, id, "").is_some()) {
+        let base = data.join("pc-console-covers").join(safe_id(id)).display().to_string();
+        let from = std::fs::read_to_string(format!("{base}.from")).unwrap_or_default();
+        let fits = console_boxes(data, title, region).first().is_some_and(|b| from.ends_with(&b.url));
+        if !fits {
+            for f in [format!("{base}.jpg"), format!("{base}-back.jpg"), format!("{base}-spine.jpg"), format!("{base}.from"), format!("{base}.plat")] {
+                let _ = std::fs::remove_file(f);
+            }
+        }
+    }
+    let _ = std::fs::create_dir_all(data.join("pc-console-covers")).and_then(|()| std::fs::write(mark, b""));
+}
+
 /// Each of these PC games (id, title) without a box or a chosen cover in the box of its newest console release.
 /// `go_on` is asked before each game. Returns how many were made.
 pub fn make_console_boxes(data: &Path, games: &[(&str, &str)], region: &str, go_on: &dyn Fn() -> bool) -> usize {
     // the games with no console release, looked up once per run
     static NONE: LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = LazyLock::new(Default::default);
+    recheck_console_boxes(data, games, region);
     let mut made = 0;
     for (id, title) in games {
         let none = NONE.lock().is_ok_and(|n| n.contains(*id));

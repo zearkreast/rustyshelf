@@ -163,7 +163,9 @@ pub fn rebrand(img: &DynamicImage, plat: &str, part: &str) -> Option<DynamicImag
     let bh = if part == "spine" {
         ((h as f32 * 0.03).round() as u32).max(end.y)
     } else {
-        let min_h = (h as f32 * 0.06).round() as u32;
+        // a Switch front's red Nintendo Switch tab reaches below its white top: the band covers it too, or it shows
+        // under the PC band
+        let min_h = (h as f32 * if plat == "sw" && part.is_empty() { 0.135 } else { 0.06 }).round() as u32;
         let max_h = (h as f32 * 0.17).round() as u32;
         min_h.max(max_h.min(end.y))
     };
@@ -292,4 +294,18 @@ fn blend_pixel(img: &mut image::RgbaImage, x: u32, y: u32, rgb: [u8; 3], alpha: 
     let g = (rgb[1] as f32 * a + bg[1] as f32 * inv_a).round() as u8;
     let b = (rgb[2] as f32 * a + bg[2] as f32 * inv_a).round() as u8;
     img.put_pixel(x, y, Rgba([r, g, b, 255]));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_front_s_band_reaches_past_its_logo_tab() {
+        let white = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(200, 300, Rgba([255, 255, 255, 255])));
+        let painted = |plat: &str| rebrand(&white, plat, "").unwrap().to_rgba8().get_pixel(100, 38).0;
+        // (300 × 0.13 = 39: inside a Switch band, below another console's)
+        assert!(painted("sw")[0] < 0x40);
+        assert_eq!(painted("ps4"), [255, 255, 255, 255]);
+    }
 }
