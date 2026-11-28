@@ -110,16 +110,15 @@ fn report(
     }
     sizes.sort_by(|a, b| b.2.cmp(&a.2));
     let (mut verts, mut kept) = (0usize, 0u64);
-    for (_, m) in meshes.iter() {
+    // (a mesh only on the card can't be asked its vertices)
+    for (_, m) in meshes.iter().filter(|(_, m)| m.asset_usage.contains(RenderAssetUsages::MAIN_WORLD)) {
         verts += m.count_vertices();
-        if m.asset_usage.contains(RenderAssetUsages::MAIN_WORLD) {
-            kept += m.count_vertices() as u64 * m.get_vertex_size();
-        }
+        kept += m.count_vertices() as u64 * m.get_vertex_size();
     }
     let sound: usize = audio.iter().map(|(_, a)| a.bytes.len()).sum();
     let (keys, pages, atlas_bytes) = atlases.as_ref().map_or((0, 0, 0), |a| (a.len(), a.values().map(Vec::len).sum::<usize>(), a.total_bytes(&images)));
     info!(
-        "memory: heap {:.0} MB | {n} pictures, {:.0} MB in RAM, {:.0} MB on the card | glyph atlases: {keys} fonts and sizes, {pages} pages, {:.0} MB | {} meshes, {verts} vertices, {:.1} MB kept | {} materials | {} sounds, {:.1} MB | {} entities",
+        "memory: heap {:.0} MB | {n} pictures, {:.0} MB in RAM, {:.0} MB on the card | glyph atlases: {keys} fonts and sizes, {pages} pages, {:.0} MB | {} meshes, {verts} vertices and {:.1} MB kept in RAM | {} materials | {} sounds, {:.1} MB | {} entities",
         LIVE.load(Ordering::Relaxed) as f64 / MB,
         cpu as f64 / MB,
         gpu as f64 / MB,
