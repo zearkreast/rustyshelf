@@ -3511,7 +3511,7 @@ const S_RUSTY: Color = Color::srgb(0.937, 0.427, 0.255);
 /// The chosen row's look: one ring of the accent round a lighter tile, and a shadow lifting it.
 fn lit() -> (BackgroundGradient, BorderColor, BoxShadow) {
     (
-        BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(crate::style::TILE_LIT, percent(0)), ColorStop::new(crate::style::TILE_LIT.with_alpha(0.09), percent(100))])),
+        BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(crate::style::TILE_LIT, percent(0)), ColorStop::new(crate::style::TILE_LIT.with_alpha(0.035), percent(100))])),
         BorderColor::all(S_ACC),
         BoxShadow(vec![ShadowStyle { color: Color::srgba(0.0, 0.0, 0.0, 0.45), x_offset: px(0), y_offset: dp(10.0), spread_radius: dp(-8.0), blur_radius: dp(26.0) }]),
     )

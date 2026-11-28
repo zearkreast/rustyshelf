@@ -20,13 +20,12 @@ pub const ACCENT_SOFT: Color = Color::srgb(0.969, 0.643, 0.525);
 pub const GLASS: Color = Color::srgba(0.031, 0.024, 0.055, 0.72);
 /// the glass's edge
 pub const GLASS_EDGE: Color = Color::srgba(1.0, 1.0, 1.0, 0.10);
+// (the UI blends in linear light: a white wash shows about four times as strong as its alpha says)
 /// a tile at rest on the glass
-pub const TILE: Color = Color::srgba(1.0, 1.0, 1.0, 0.04);
+pub const TILE: Color = Color::srgba(1.0, 1.0, 1.0, 0.012);
 /// a chosen tile, under its ring of the accent
-pub const TILE_LIT: Color = Color::srgba(1.0, 1.0, 1.0, 0.13);
-/// paper: the light side of a two-tone control
-pub const PAPER: Color = Color::srgb(0.922, 0.922, 0.941);
-/// text on paper
+pub const TILE_LIT: Color = Color::srgba(1.0, 1.0, 1.0, 0.06);
+/// dark text on a light or warm fill
 pub const ON_PAPER: Color = Color::srgb(0.063, 0.071, 0.102);
 
 /// The shadow that lifts a chosen tile off the glass.
