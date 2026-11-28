@@ -3499,22 +3499,21 @@ fn group_of(tab: &str) -> (&'static str, bool) {
 }
 
 // keep in sync with renderer/settings.css (#bss)
-const S_INK: Color = Color::srgb(0.953, 0.961, 0.984);
-const S_INK2: Color = Color::srgb(0.835, 0.851, 0.902);
-const S_DIM: Color = Color::srgb(0.643, 0.671, 0.749);
-const S_FAINT: Color = Color::srgb(0.486, 0.514, 0.6);
-const S_LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.07);
-const S_ACC: Color = Color::srgb(0.42, 0.549, 1.0);
-const S_ACC2: Color = Color::srgb(0.663, 0.749, 1.0);
-const S_SIDE: Color = Color::srgba(0.02, 0.024, 0.043, 0.94);
+const S_INK: Color = crate::style::INK;
+const S_INK2: Color = crate::style::INK2;
+const S_DIM: Color = crate::style::DIM;
+const S_FAINT: Color = crate::style::FAINT;
+const S_LINE: Color = crate::style::LINE;
+const S_ACC: Color = crate::style::ACCENT;
+const S_ACC2: Color = crate::style::ACCENT_SOFT;
 const S_RUSTY: Color = Color::srgb(0.937, 0.427, 0.255);
 
-/// The chosen row's look: a wash of the accent, a ring and a soft glow under it.
+/// The chosen row's look: one ring of the accent round a lighter tile, and a shadow lifting it.
 fn lit() -> (BackgroundGradient, BorderColor, BoxShadow) {
     (
-        BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(S_ACC.with_alpha(0.30), percent(0)), ColorStop::new(S_ACC.with_alpha(0.13), percent(100))])),
-        BorderColor::all(S_ACC2.with_alpha(0.85)),
-        BoxShadow(vec![ShadowStyle { color: S_ACC.with_alpha(0.25), x_offset: px(0), y_offset: dp(10.0), spread_radius: dp(-12.0), blur_radius: dp(28.0) }]),
+        BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(crate::style::TILE_LIT, percent(0)), ColorStop::new(crate::style::TILE_LIT.with_alpha(0.09), percent(100))])),
+        BorderColor::all(S_ACC),
+        BoxShadow(vec![ShadowStyle { color: Color::srgba(0.0, 0.0, 0.0, 0.45), x_offset: px(0), y_offset: dp(10.0), spread_radius: dp(-8.0), blur_radius: dp(26.0) }]),
     )
 }
 
@@ -3539,8 +3538,8 @@ fn surface() -> (BackgroundColor, BackgroundGradient) {
     (
         BackgroundColor(Color::srgb(0.027, 0.031, 0.055)),
         BackgroundGradient(vec![
-                RadialGradient::new(UiPosition::new(Vec2::new(0.28, -0.62), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1300.0), dp(760.0)), vec![ColorStop::new(Color::srgba(0.416, 0.361, 1.0, 0.22), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
-                RadialGradient::new(UiPosition::new(Vec2::new(-0.32, 0.68), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1000.0), dp(640.0)), vec![ColorStop::new(Color::srgba(0.416, 0.361, 1.0, 0.11), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
+                RadialGradient::new(UiPosition::new(Vec2::new(0.28, -0.62), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1300.0), dp(760.0)), vec![ColorStop::new(Color::srgba(0.937, 0.427, 0.255, 0.16), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
+                RadialGradient::new(UiPosition::new(Vec2::new(-0.32, 0.68), percent(0), percent(0)), RadialGradientShape::Ellipse(dp(1000.0), dp(640.0)), vec![ColorStop::new(Color::srgba(0.42, 0.22, 0.45, 0.14), percent(0)), ColorStop::new(Color::NONE, percent(70))]).into(),
                 LinearGradient::to_bottom(vec![ColorStop::new(Color::srgb(0.051, 0.059, 0.102), percent(0)), ColorStop::new(Color::srgb(0.027, 0.031, 0.055), percent(70))]).into(),
         ]),
     )
@@ -3687,11 +3686,11 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                     justify_content: JustifyContent::SpaceBetween,
                     column_gap: dp(24.0),
                     padding: UiRect::horizontal(dp(18.0)),
-                    border: UiRect::bottom(px(1)),
+                    margin: UiRect::bottom(dp(8.0)),
+                    border_radius: BorderRadius::all(dp(14.0)),
                     ..default()
                 },
-                // (the chosen row's hairline would cross the highlight)
-                BorderColor::all(if head || chosen { Color::NONE } else { S_LINE }),
+                BackgroundColor(if head { Color::NONE } else { crate::style::TILE }),
             ));
             if chosen {
                 line.insert(motion::ChosenRow);
@@ -3785,21 +3784,6 @@ fn key_bar(p: &mut ChildSpawnerCommands, keys: &[(Vec<impl AsRef<str>>, impl AsR
     });
 }
 
-/// The card saying what the chosen row does.
-fn info_card(p: &mut ChildSpawnerCommands, title: Option<String>, text: &str, font: Fonts) {
-    p.spawn((
-        Node { flex_direction: FlexDirection::Column, row_gap: dp(12.0), padding: UiRect::all(dp(26.0)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(dp(22.0)), ..default() },
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.012)),
-        BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.06)),
-    ))
-    .with_children(|card| {
-        if let Some(title) = title {
-            card.spawn((Text::new(title), font(700, 28.0), TextColor(S_INK)));
-        }
-        card.spawn((Text::new(text.to_string()), font(400, 19.5), TextColor(S_INK2)));
-    });
-}
-
 /// Draws the page again when it changed.
 pub fn draw(
     mut commands: Commands,
@@ -3810,6 +3794,8 @@ pub fn draw(
     old: Query<(Entity, Has<motion::Closing>), With<SettingsUi>>,
     mut images: ResMut<Assets<Image>>,
     time: Res<Time>,
+    swatch: Res<crate::shelf::ChosenSwatch>,
+    mut soft: Local<Option<(std::sync::Arc<Vec<u8>>, Handle<Image>)>>,
 ) {
     if !s.redraw {
         return;
@@ -3899,6 +3885,26 @@ pub fn draw(
     }
     let mut ui = commands.spawn((SettingsUi, Node { width: percent(100), height: percent(100), position_type: PositionType::Absolute, ..default() }, GlobalZIndex(10)));
     ui.insert(surface());
+    // a few-pixel swatch stretched over the screen reads as a blur of the chosen cover
+    if soft.as_ref().map(|c| &c.0) != swatch.0.as_ref() {
+        if let Some((_, old)) = soft.take() {
+            images.remove(&old);
+        }
+        *soft = swatch.0.clone().map(|rgb| {
+            let (w, h) = rustyshelf_core::themes::SWATCH;
+            let rgba: Vec<u8> = rgb.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+            (rgb, images.add(crate::loading::to_image(w as u32, h as u32, rgba)))
+        });
+    }
+    if let Some((_, wash)) = soft.as_ref().filter(|_| look != Look::Setup) {
+        ui.with_children(|p| {
+            p.spawn((Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() }, ImageNode { image: wash.clone(), color: Color::srgba(1.0, 1.0, 1.0, 0.55), image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }));
+            p.spawn((
+                Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+                BackgroundGradient::from(LinearGradient::to_right(vec![ColorStop::new(Color::srgba(0.02, 0.016, 0.035, 0.82), percent(0)), ColorStop::new(Color::srgba(0.02, 0.016, 0.035, 0.35), percent(100))])),
+            ));
+        });
+    }
     ui.with_children(|p| match look {
         Look::Details => {
             let c = s.chosen.as_ref().expect("a chosen game");
@@ -4044,85 +4050,89 @@ pub fn draw(
             });
         }
         Look::Settings => {
-            p.spawn((
-                Node { width: dp(400.0), height: percent(100), flex_shrink: 0.0, flex_direction: FlexDirection::Column, row_gap: dp(4.0), padding: UiRect::new(dp(48.0), dp(22.0), dp(44.0), dp(40.0)), border: UiRect::right(px(1)), ..default() },
-                BackgroundColor(S_SIDE),
-                BorderColor::all(S_LINE),
-            ))
-            .with_children(|side| {
-                side.spawn((Node { margin: UiRect::new(dp(14.0), px(0), px(0), dp(18.0)), ..default() }, Text::new(upper(&lang, &t("Settings"))), font(800, 15.0), TextColor(S_DIM)));
-                // opened from the shelf (Details, Find, Trophies …), with no tabs: the way here instead, this page last
-                if !root {
-                    let trail: Vec<String> = s.stack.iter().map(|(screen, _)| s.page_of(screen).title).collect();
-                    for (i, name) in trail.iter().enumerate() {
-                        let on = i + 1 == trail.len();
-                        side.spawn((
-                            Node { height: dp(46.0), flex_shrink: 0.0, align_items: AlignItems::Center, padding: UiRect::horizontal(dp(18.0)), margin: UiRect::left(dp(i.min(4) as f32 * 14.0)), border_radius: BorderRadius::all(dp(14.0)), overflow: Overflow::clip_x(), ..default() },
-                            BackgroundColor(if on { Color::srgba(1.0, 1.0, 1.0, 0.06) } else { Color::NONE }),
-                        ))
-                        .with_children(|it| {
-                            if on {
-                                it.spawn((Node { position_type: PositionType::Absolute, left: px(0), top: dp(10.0), bottom: dp(10.0), width: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(S_ACC)));
+            let lead = if page.lead.is_empty() { None } else { Some(t(&page.lead)) };
+            p.spawn(Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(dp(64.0), dp(64.0), dp(36.0), dp(40.0)), ..default() }).with_children(|col| {
+                // opened from the shelf there are no tabs: the way here instead
+                col.spawn(Node { align_items: AlignItems::Center, column_gap: dp(34.0), flex_shrink: 0.0, min_height: dp(58.0), ..default() }).with_children(|top| {
+                    let shoulder = |top: &mut ChildSpawnerCommands, caps: Vec<String>| {
+                        top.spawn(Node { column_gap: dp(4.0), ..default() }).with_children(|row| {
+                            for cap in caps {
+                                row.spawn((
+                                    Node { min_width: dp(34.0), height: dp(30.0), padding: UiRect::horizontal(dp(8.0)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(dp(7.0)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
+                                    BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.45)),
+                                    children![(Text::new(cap), font(600, 14.0), TextColor(S_DIM))],
+                                ));
                             }
-                            let name = if i > 0 { format!("› {}", t(name)) } else { t(name) };
-                            it.spawn((Text::new(name), font(500, if on { 21.0 } else { 19.0 }), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
                         });
-                    }
-                    side.spawn(Node { flex_grow: 1.0, ..default() });
-                    side.spawn((Node { margin: UiRect::left(dp(14.0)), ..default() }, Text::new(format!("RustyShelf {}", rustyshelf_core::VERSION)), font(500, 13.0), TextColor(S_FAINT)));
-                    return;
-                }
-                for (i, name) in TABS.iter().enumerate() {
-                    if let (group, true) = group_of(name) {
-                        side.spawn((Node { margin: UiRect::new(dp(14.0), px(0), dp(14.0), dp(6.0)), ..default() }, Text::new(upper(&lang, &t(group))), font(700, 13.0), TextColor(S_FAINT)));
-                    }
-                    let on = i == s.tab % TABS.len();
-                    let mut item = side.spawn((
-                        Node { height: dp(46.0), flex_shrink: 0.0, align_items: AlignItems::Center, padding: UiRect::horizontal(dp(18.0)), border: UiRect::all(dp(2.0)), border_radius: BorderRadius::all(dp(14.0)), ..default() },
-                        BackgroundColor(if on { Color::srgba(1.0, 1.0, 1.0, 0.06) } else { Color::NONE }),
-                        BorderColor::all(Color::NONE),
-                    ));
-                    if on && tabs {
-                        item.insert(lit());
-                    }
-                    item.with_children(|it| {
-                        if on {
-                            it.spawn((Node { position_type: PositionType::Absolute, left: dp(-18.0), top: dp(10.0), bottom: dp(10.0), width: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(S_ACC)));
+                    };
+                    if root {
+                        if tabs {
+                            shoulder(top, k(&["PgUp"], &[s.cap("L1")]));
                         }
-                        it.spawn((Text::new(t(name)), font(500, 21.0), TextColor(if on { S_INK } else { S_DIM })));
+                        for (i, name) in TABS.iter().enumerate() {
+                            let on = i == s.tab % TABS.len();
+                            top.spawn(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: dp(8.0), padding: UiRect::top(dp(12.0)), ..default() }).with_children(|it| {
+                                it.spawn((Text::new(t(name)), font(if on { 700 } else { 500 }, 22.0), TextColor(if on { S_INK } else { S_DIM }), TextLayout::no_wrap()));
+                                it.spawn((Node { width: percent(100), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(if on && tabs { S_ACC } else if on { S_DIM } else { Color::NONE })));
+                            });
+                        }
+                        if tabs {
+                            shoulder(top, k(&["PgDn"], &[s.cap("R1")]));
+                        }
+                    } else {
+                        let trail: Vec<String> = s.stack.iter().map(|(screen, _)| t(&s.page_of(screen).title)).collect();
+                        for (i, name) in trail.iter().enumerate() {
+                            let last = i + 1 == trail.len();
+                            if i > 0 {
+                                top.spawn((Text::new("›"), font(500, 22.0), TextColor(S_FAINT)));
+                            }
+                            top.spawn((Text::new(name.clone()), font(if last { 700 } else { 500 }, 22.0), TextColor(if last { S_INK } else { S_DIM }), TextLayout::no_wrap()));
+                        }
+                    }
+                    top.spawn(Node { flex_grow: 1.0, ..default() });
+                    top.spawn((Text::new(format!("RustyShelf {}", rustyshelf_core::VERSION)), font(500, 14.0), TextColor(S_FAINT), TextLayout::no_wrap()));
+                });
+                col.spawn((motion::PageBody, UiTransform::default(), Node { flex_grow: 1.0, min_height: px(0), column_gap: dp(56.0), margin: UiRect::top(dp(34.0)), ..default() })).with_children(|body| {
+                    body.spawn(Node { width: percent(36), flex_shrink: 0.0, flex_direction: FlexDirection::Column, ..default() }).with_children(|left| {
+                        let eyebrow = if tabs { format!("{} · {} / {}", upper(&lang, &t(group_of(tab).0)), s.tab % TABS.len() + 1, TABS.len()) } else { upper(&lang, &t("Settings")) };
+                        left.spawn((Text::new(eyebrow), font(700, 15.0), TextColor(S_DIM)));
+                        left.spawn((Node { margin: UiRect::top(dp(8.0)), ..default() }, Text::new(if tabs { t(tab) } else { t(&page.title) }), wide(800, 76.0), TextColor(S_INK)));
+                        if let Some(lead) = lead {
+                            left.spawn((Node { margin: UiRect::top(dp(14.0)), ..default() }, Text::new(lead), font(400, 21.0), TextColor(S_INK2)));
+                        }
+                        if !hint.is_empty() {
+                            left.spawn((Node { margin: UiRect::top(dp(44.0)), width: dp(56.0), height: dp(4.0), border_radius: BorderRadius::all(dp(4.0)), ..default() }, BackgroundColor(S_ACC)));
+                            if let Some(title) = card_title.clone() {
+                                left.spawn((Node { margin: UiRect::top(dp(16.0)), ..default() }, Text::new(title), font(700, 28.0), TextColor(S_INK)));
+                            }
+                            left.spawn((Node { margin: UiRect::top(dp(10.0)), ..default() }, Text::new(hint.clone()), font(400, 20.0), TextColor(S_INK2)));
+                        }
+                        if let Some(preview) = preview {
+                            left.spawn((Node { height: dp(360.0), margin: UiRect::top(dp(28.0)), align_self: AlignSelf::FlexStart, ..default() }, ImageNode::new(preview)));
+                        }
+                        if let Some(code) = code {
+                            left.spawn((
+                                Node { width: dp(260.0), height: dp(260.0), margin: UiRect::top(dp(28.0)), border_radius: BorderRadius::all(dp(16.0)), ..default() },
+                                ImageNode { image: code, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() },
+                            ));
+                        }
+                        left.spawn(Node { flex_grow: 1.0, ..default() });
+                        left.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: dp(26.0), row_gap: dp(12.0), ..default() }).with_children(|b| {
+                            for (caps, label) in &keys {
+                                key_hint(b, &font, caps, label);
+                            }
+                        });
                     });
-                }
-                side.spawn(Node { flex_grow: 1.0, ..default() });
-                side.spawn((Node { margin: UiRect::left(dp(14.0)), ..default() }, Text::new(format!("RustyShelf {}", rustyshelf_core::VERSION)), font(500, 13.0), TextColor(S_FAINT)));
+                    body.spawn((
+                        Node { flex_grow: 1.0, min_width: px(0), flex_direction: FlexDirection::Column, padding: UiRect::all(dp(22.0)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(dp(28.0)), ..default() },
+                        BackgroundColor(crate::style::GLASS),
+                        BorderColor::all(crate::style::GLASS_EDGE),
+                    ))
+                    .with_children(|glass| {
+                        row_list(glass, &page, 0, at, 1100.0, &font, &t, &mv);
+                    });
+                });
             });
-            p.spawn((motion::PageBody, UiTransform::default(), Node { flex_grow: 1.0, min_width: px(0), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(dp(48.0), dp(48.0), dp(44.0), dp(120.0)), ..default() })).with_children(|pg| {
-                let eyebrow = if root { t(group_of(tab).0) } else { String::new() };
-                if !eyebrow.is_empty() {
-                    pg.spawn((Text::new(upper(&lang, &eyebrow)), font(700, 14.0), TextColor(S_DIM)));
-                }
-                pg.spawn((Node { margin: UiRect::top(dp(6.0)), ..default() }, Text::new(if tabs { t(tab) } else { t(&page.title) }), wide(800, 52.0), TextColor(S_INK)));
-                if page.lead.is_empty() {
-                    pg.spawn(Node { height: dp(20.0), ..default() });
-                } else {
-                    pg.spawn((Node { margin: UiRect::new(px(0), px(0), dp(10.0), dp(20.0)), max_width: dp(820.0), ..default() }, Text::new(t(&page.lead)), font(400, 20.0), TextColor(S_DIM)));
-                }
-                row_list(pg, &page, 0, at, 800.0, &font, &t, &mv);
-            });
-            p.spawn(Node { width: dp(470.0), flex_shrink: 0.0, flex_direction: FlexDirection::Column, row_gap: dp(20.0), padding: UiRect::new(px(0), dp(48.0), dp(155.0), dp(120.0)), ..default() }).with_children(|info| {
-                if !hint.is_empty() {
-                    info_card(info, card_title.clone(), &hint, &font);
-                }
-                if let Some(preview) = preview {
-                    info.spawn((Node { height: dp(420.0), align_self: AlignSelf::Center, ..default() }, ImageNode::new(preview)));
-                }
-                if let Some(code) = code {
-                    info.spawn((
-                        Node { width: dp(300.0), height: dp(300.0), align_self: AlignSelf::Center, border_radius: BorderRadius::all(dp(16.0)), ..default() },
-                        ImageNode { image: code, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() },
-                    ));
-                }
-            });
-            key_bar(p, &keys, &font);
         }
     });
 }

@@ -15,12 +15,12 @@ use crate::play::Playing;
 use crate::shelf::{Cursor, Stage};
 use crate::threads::Later;
 
-const INK: Color = Color::srgb(0.953, 0.961, 0.984);
+const INK: Color = crate::style::INK;
 const INK_DIM: Color = Color::srgba(0.953, 0.961, 0.984, 0.62);
 const GLASS: Color = Color::srgba(0.031, 0.039, 0.078, 0.46);
 const LINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.16);
-const PAPER: Color = Color::srgb(0.922, 0.922, 0.941);
-const ON_PAPER: Color = Color::srgb(0.063, 0.071, 0.102);
+const PAPER: Color = crate::style::PAPER;
+const ON_PAPER: Color = crate::style::ON_PAPER;
 
 #[cfg(test)]
 mod tests {

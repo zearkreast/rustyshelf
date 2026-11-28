@@ -1070,6 +1070,10 @@ impl PartialEq for Wanted {
     }
 }
 
+/// The chosen game's cover shrunk to a swatch, for the soft picture behind Settings.
+#[derive(Resource, Default)]
+pub struct ChosenSwatch(pub Option<Arc<Vec<u8>>>);
+
 /// What paints the backdrop, off the frame: the newest one asked for is the one painted.
 #[derive(Resource)]
 pub struct Backdrop {
@@ -1991,6 +1995,7 @@ pub fn backdrop(
     covers: Res<Covers>,
     customs: Res<Customs>,
     mut lit_in: ResMut<Lit>,
+    mut swatch: ResMut<ChosenSwatch>,
     slots: Query<&Slot>,
     mut behind: Query<(&Behind, &mut ImageNode, &mut Node)>,
     mut moved: Local<((usize, usize), f32)>,
@@ -2014,6 +2019,14 @@ pub fn backdrop(
     let chosen = slots.iter().find(|s| s.index == cursor.game);
     let own = chosen.map_or(0.0, |s| s.hue);
     let cover = chosen.map_or_else(Default::default, |s| (s.front_key.clone(), covers.swatches.get(&s.front_key).cloned()));
+    let same = match (&swatch.0, &cover.1) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    };
+    if !same {
+        swatch.0 = cover.1.clone();
+    }
     // the shelf's colour walks a little from its first case to its last (app.js shelfHue)
     let along = cursor.game as f64 / (shelf.games.len().max(2) - 1) as f64;
     let sh = f64::from(looks::look(&shelf.id).hue.unwrap_or(own)) + (along * 2.0 - 1.0) * 16.0;

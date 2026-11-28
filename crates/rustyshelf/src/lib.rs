@@ -34,6 +34,7 @@ mod rumble;
 mod settings;
 mod shelf;
 mod sound;
+mod style;
 mod touch;
 mod threads;
 mod tour;
@@ -120,6 +121,7 @@ pub fn run() {
         .insert_resource(loading::ArtLoader::start())
         .init_resource::<shelf::Cursor>()
         .init_resource::<shelf::Covers>()
+        .init_resource::<shelf::ChosenSwatch>()
         .init_resource::<shelf::Stage>()
         .init_resource::<shelf::Lit>()
         .init_resource::<shelf::Backdrop>()

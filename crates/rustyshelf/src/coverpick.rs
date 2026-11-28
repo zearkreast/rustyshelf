@@ -637,7 +637,7 @@ fn build(commands: &mut Commands, open: &Open, stop: bool, scrolled: f32, mona: 
                             BackgroundColor(if lit { Color::srgba(1.0, 1.0, 1.0, 0.92) } else { Color::srgba(1.0, 1.0, 1.0, 0.04) }),
                         ));
                         if lit {
-                            tile.insert((LitTile, UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: Color::srgba(0.47, 0.55, 1.0, 0.4), x_offset: px(0), y_offset: px(0), spread_radius: px(2), blur_radius: px(18) }])));
+                            tile.insert((LitTile, UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: crate::style::ACCENT.with_alpha(0.4), x_offset: px(0), y_offset: px(0), spread_radius: px(2), blur_radius: px(18) }])));
                         }
                         tile.with_children(|tile| {
                             let mut im = tile.spawn((
@@ -652,7 +652,7 @@ fn build(commands: &mut Commands, open: &Open, stop: bool, scrolled: f32, mona: 
                                 }
                                 None => {
                                     if matches!(it.act, Act::SteamGrid) {
-                                        im.insert((BorderColor::all(Color::srgba(0.42, 0.55, 1.0, 0.75)), BackgroundColor(Color::srgba(0.42, 0.55, 1.0, 0.1))));
+                                        im.insert((BorderColor::all(crate::style::ACCENT.with_alpha(0.75)), BackgroundColor(crate::style::ACCENT.with_alpha(0.1))));
                                     }
                                     // (the tiles' signs aren't in Mona Sans)
                                     im.with_children(|im| {

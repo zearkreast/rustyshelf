@@ -661,10 +661,10 @@ pub fn tint(
 #[derive(Component)]
 pub struct QuickList;
 
-const INK: Color = Color::srgb(0.953, 0.961, 0.984);
+const INK: Color = crate::style::INK;
 const DIM: Color = Color::srgba(0.953, 0.961, 0.984, 0.62);
-const DARK: Color = Color::srgb(0.063, 0.071, 0.102);
-const LIGHT: Color = Color::srgb(0.922, 0.922, 0.941);
+const DARK: Color = crate::style::ON_PAPER;
+const LIGHT: Color = crate::style::PAPER;
 
 fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud::MonaSans, face: &crate::hud::Face, covers: &crate::shelf::Covers, now: f32) {
     let lang = s.language();
@@ -679,7 +679,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
             BorderColor::all(if cur && !lit { Color::srgba(1.0, 1.0, 1.0, 0.16) } else { Color::NONE }),
         ));
         if lit {
-            c.insert(BoxShadow(vec![ShadowStyle { color: Color::srgba(0.47, 0.55, 1.0, 0.45), x_offset: px(0), y_offset: px(6), spread_radius: px(-8), blur_radius: px(22) }]));
+            c.insert(BoxShadow(vec![ShadowStyle { color: crate::style::ACCENT.with_alpha(0.45), x_offset: px(0), y_offset: px(6), spread_radius: px(-8), blur_radius: px(22) }]));
         }
         c.with_children(|c| {
             c.spawn(text(label, 500, 13.0, if lit { DARK } else if cur { INK } else { DIM }));
@@ -796,7 +796,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                                 BorderColor::all(if on { Color::NONE } else { Color::srgba(1.0, 1.0, 1.0, 0.16) }),
                                             ));
                                             if on {
-                                                tile.insert((UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: Color::srgba(0.47, 0.55, 1.0, 0.55), x_offset: px(0), y_offset: px(8), spread_radius: px(-10), blur_radius: px(30) }])));
+                                                tile.insert((UiTransform::from_translation(Val2::px(0.0, -2.0)), BoxShadow(vec![ShadowStyle { color: crate::style::ACCENT.with_alpha(0.55), x_offset: px(0), y_offset: px(8), spread_radius: px(-10), blur_radius: px(30) }])));
                                             }
                                             tile.with_children(|tl| {
                                                 let colour = if *a == "fav" && fav { Color::srgb(1.0, 0.36, 0.54) } else if on { DARK } else { INK };
