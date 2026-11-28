@@ -24,6 +24,7 @@ mod hud;
 mod icons;
 mod idle;
 mod loading;
+mod memstat;
 mod music;
 mod osk;
 mod padwatch;
@@ -42,6 +43,9 @@ mod threads;
 mod tour;
 mod whatsnew;
 mod wiimote;
+
+#[global_allocator]
+static ALLOC: memstat::Counting = memstat::Counting;
 
 use bevy::prelude::*;
 use bevy::window::{MonitorSelection, WindowMode};
@@ -170,7 +174,7 @@ pub fn run() {
         .init_resource::<rumble::Rumble>()
         .init_resource::<coverpick::CoverPick>()
         .init_resource::<coverpick::BoxMaker>()
-        .add_plugins((music::plugin, frames::plugin))
+        .add_plugins((music::plugin, frames::plugin, memstat::plugin))
         .add_systems(Last, settings_on_disk)
         .add_systems(Startup, (icons::draw_all, shelf::setup, hud::setup, boot::setup, home::setup, reader::setup, phone::setup, idle::setup, card::setup, tour::setup, wiimote::setup, deck::log_start).chain())
         .init_resource::<background::Background>()
