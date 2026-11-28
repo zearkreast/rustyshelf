@@ -189,9 +189,9 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
                     text(Line::Counter, 500, 14.0, INK, 0.06),
                 ]
             ),
-            // a message, down from the top
+            // a message, under the consoles' tabs
             (
-                Node { position_type: PositionType::Absolute, top: px(22), width: percent(100), justify_content: JustifyContent::Center, ..default() },
+                Node { position_type: PositionType::Absolute, top: px(82), width: percent(100), justify_content: JustifyContent::Center, ..default() },
                 children![(
                     NoticePill,
                     Node { padding: UiRect::axes(px(16), px(9)), column_gap: px(8), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, display: Display::None, ..default() },
@@ -530,7 +530,7 @@ pub fn top(
     mut tab: Query<(Entity, &Tab, &mut BorderColor)>,
     (mut faded, below, settings): (Query<(&Faded, Option<&mut TextColor>, Option<&mut BackgroundColor>, Option<&mut ImageNode>), (Without<Tabs>, Without<Word>)>, Query<&Children>, Res<crate::settings::Settings>),
     mut shown: Local<(String, String)>,
-    mut logos: Local<std::collections::HashMap<String, Option<Handle<Image>>>>,
+    mut logos: Local<(u32, std::collections::HashMap<String, Option<Handle<Image>>>)>,
     mut marks: ResMut<Wordmarks>,
 ) {
     let (shelves, id, name): (Vec<(String, String)>, String, String) = match &lib.0 {
@@ -576,12 +576,15 @@ pub fn top(
     let look = settings.tab_look();
     // a lettered tab is drawn once its shelf's lettering is painted
     let painted = if look == "lettering" { marks.made.len() } else { 0 };
-    let all = format!("{look}\u{2}{painted}\u{2}{}", shelves.iter().map(|s| format!("{}\u{3}{}", s.0, s.1)).collect::<Vec<_>>().join("\u{1}"));
+    let all = format!("{look}\u{2}{painted}\u{2}{}\u{2}{}", settings.logo_gen(), shelves.iter().map(|s| format!("{}\u{3}{}", s.0, s.1)).collect::<Vec<_>>().join("\u{1}"));
     if shown.1 != all {
         shown.1 = all;
         if look == "logo" {
+            if logos.0 != settings.logo_gen() {
+                *logos = (settings.logo_gen(), Default::default());
+            }
             for (sid, _) in &shelves {
-                logos.entry(sid.clone()).or_insert_with(|| settings.console_logo(sid).and_then(|f| logo_picture(&f)).map(|(w, h, px)| images.add(to_image(w, h, px))));
+                logos.1.entry(sid.clone()).or_insert_with(|| settings.console_logo(sid).and_then(|f| logo_picture(&f)).map(|(w, h, px)| images.add(to_image(w, h, px))));
             }
         }
         if let Ok((bar, ..)) = tabs.single() {
@@ -600,7 +603,7 @@ pub fn top(
                             t.spawn((Faded::Text(INK), Text::new(name.clone()), mona.font(600, 12.0), TextColor(INK_DIM)));
                             return;
                         }
-                        if let Some(Some(logo)) = logos.get(sid).filter(|_| look == "logo") {
+                        if let Some(Some(logo)) = logos.1.get(sid).filter(|_| look == "logo") {
                             let size = images.get(logo).map_or(Vec2::ONE, |i| i.size().as_vec2());
                             t.spawn((Faded::Picture(Color::WHITE), Node { height: px(18), width: px(18.0 * size.x / size.y.max(1.0)), ..default() }, ImageNode::new(logo.clone())));
                             return;
@@ -716,7 +719,18 @@ fn key_hint(b: &mut ChildSpawnerCommands, font: &dyn Fn(&str, u32, f32) -> TextF
                 ));
             }
         });
-        hint.spawn((Text::new(label.to_string()), font(label, if big { 600 } else { 500 }, label_size), TextColor(ink)));
+        hint.spawn(Node { column_gap: px(4), align_items: AlignItems::Center, ..default() }).with_children(|words| {
+            for (i, part) in label.split('♥').enumerate() {
+                if i > 0 {
+                    let (n, img) = crate::icons::node("fav", crate::icons::Tone::Ink, px(label_size));
+                    words.spawn((n, img.with_color(ink)));
+                }
+                let part = part.trim();
+                if !part.is_empty() {
+                    words.spawn((Text::new(part.to_string()), font(part, if big { 600 } else { 500 }, label_size), TextColor(ink)));
+                }
+            }
+        });
     });
 }
 

@@ -49,6 +49,7 @@ pub mod motion;
 mod notes;
 mod mstudio;
 mod linuxpc;
+mod logo;
 mod pcbacks;
 mod pcbulk;
 mod phone;
@@ -81,6 +82,8 @@ enum Screen {
     Advanced(String),
     /// Set up for me, for a console's emulator
     EmuSetup(String),
+    /// a console's logo for its tab
+    Logo(String),
     Pc,
     /// the PC games folders, to add and take off
     PcFolders,
@@ -261,6 +264,8 @@ fn row_icon(label: &str, value: &str) -> Option<&'static str> {
         "ScreenScraper" => "scan",
         "RomM" => "download",
         "Back to the shelf" => "back",
+        "A picture of your own" => "folder",
+        "Remove the logo" => "quitapp",
         "From" => match value {
             "RetroAchievements" => "ach",
             "Steam" => "store",
@@ -358,6 +363,8 @@ enum Pick {
     OwnBack,
     /// a picture of the player's own for a console's "Open <emulator>" case
     EmuCover(String),
+    /// a logo of the player's own for a console's tab
+    Logo(String),
 }
 
 /// What the shelf tour opens for a step.
@@ -490,6 +497,8 @@ pub struct Settings {
     finding: find::Finding,
     ra: std::sync::Arc<rustyshelf_core::ra::Ra>,
     ra_answer: Option<Later<accounts::RaAnswer>>,
+    logo_got: Option<Later<Result<String, String>>>,
+    logo_gen: u32,
     /// IGDB's info for the chosen game, asked when Details opened with gaps in it: the game's id and its info filled
     igdb_answer: Option<Later<Option<(String, rustyshelf_core::info::Info)>>>,
     /// more screenshots: the games asked for this run, the answer on its way, and what came
@@ -637,6 +646,8 @@ impl Default for Settings {
             finding: Default::default(),
             ra: std::sync::Arc::new(rustyshelf_core::ra::Ra::new(&data)),
             ra_answer: None,
+            logo_got: None,
+            logo_gen: 0,
             igdb_answer: None,
             shots_asked: std::collections::HashSet::new(),
             shots_answer: None,
@@ -772,13 +783,9 @@ impl Settings {
         TAB_LOOKS.iter().find(|l| l.0 == self.text(&["ui", "tabLook"])).map_or("badge", |l| l.0)
     }
 
-    /// A console's own logo, put in `themes\<console>\` beside the app (the Electron app's place for it).
+    /// A console's own logo, in `themes\<console>\` beside the app.
     pub fn console_logo(&self, id: &str) -> Option<PathBuf> {
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-            return None;
-        }
-        let dir = self.app_root.join("themes").join(id);
-        ["png", "svg", "webp", "jpg"].iter().map(|e| dir.join(format!("logo.{e}"))).find(|f| f.is_file())
+        rustyshelf_core::logofind::logo_file(&self.app_root, id)
     }
 
     pub fn clock(&self) -> Option<(bool, bool)> {
@@ -1539,6 +1546,7 @@ impl Settings {
             Pick::OwnManual => self.own_manual(path),
             Pick::OwnBack => self.own_back(path),
             Pick::EmuCover(id) => self.set_emu_cover(&id, Some(path)),
+            Pick::Logo(id) => self.set_logo_file(&id, path),
             Pick::ThemePicture => match rustyshelf_core::customthemes::create(&rustyshelf_core::customthemes::root(&self.app_root), path, "") {
                 Ok(id) => {
                     self.set(&["ui", "theme"], json!(id));
@@ -1641,7 +1649,7 @@ impl Settings {
                         Row::turning(
                             "Tab look",
                             TAB_LOOKS[at].1,
-                            "How the consoles' tabs look: the coloured band their cases carry, their names lettered as on the shelf, or your own logo where there's a logo.png (or .svg, .webp, .jpg) in themes\\<console>\\ beside RustyShelf. A console without a logo keeps its band.",
+                            "How the consoles' tabs look: the coloured band their cases carry, their names lettered as on the shelf, or their logos: one from Wikimedia Commons or a picture of yours, chosen on each console's page → Logo. A console without a logo keeps its band.",
                             cycle(&["ui", "tabLook"], TAB_LOOKS.iter().map(|l| json!(l.0)).collect(), at),
                         )
                     },
@@ -1966,6 +1974,7 @@ impl Settings {
                         step: own.then(|| Box::new(move |s: &mut Settings, _| s.set_emu_cover(&gone_id, None)) as Step),
                     });
                 }
+                rows.push(open("Logo", if rustyshelf_core::logofind::logo_file(&self.app_root, id).is_some() { "Yours".into() } else { "None".into() }, "The console's logo on its tab along the top: one from Wikimedia Commons, or a picture of your own.", Screen::Logo(id.clone())));
                 // (the Wii U reads its games' own manuals)
                 if id != "wiiu" {
                     rows.push(self.manual_pref_row(id));
@@ -2964,6 +2973,7 @@ impl Settings {
             Screen::IgdbMatch => self.igdb_match_page(),
             Screen::EditDetails => self.edit_details_page(),
             Screen::Achievements => self.achievements_page(),
+            Screen::Logo(id) => self.logo_page(id),
             Screen::Hidden => {
                 let hidden = self.list(&["ui", "hidden"]);
                 let rows: Vec<Row> = hidden
@@ -3353,6 +3363,7 @@ pub fn input(
     }
     s.poll_core();
     s.poll_ra();
+    s.poll_logo();
     s.poll_bringing();
     s.poll_igdb();
     s.poll_more_shots();
@@ -3835,7 +3846,7 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                             l.spawn(label);
                         });
                     }
-                    None => match sign.or(row_icon(&row.label, &row.value).map(|i| (i, true))) {
+                    None => match sign.or(row_icon(&row.label, &row.value).filter(|_| !toggle).map(|i| (i, true))) {
                         Some((icon, lit)) => {
                             r.spawn(Node { align_items: AlignItems::Center, column_gap: dp(16.0), flex_shrink: 1.0, min_width: px(0), ..default() }).with_children(|l| {
                                 l.spawn(crate::icons::node(icon, if !lit { Tone::Dim } else if chosen || sign.is_some() { Tone::Lit } else { Tone::Dim }, dp(26.0)));

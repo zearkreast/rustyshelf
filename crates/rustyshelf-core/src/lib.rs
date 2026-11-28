@@ -69,6 +69,7 @@ pub mod launch;
 pub use rustyshelf_imgtools::lbindex;
 pub mod library;
 pub mod linuxpc;
+pub mod logofind;
 pub mod looks;
 pub mod manualcoll;
 pub mod manuals;
