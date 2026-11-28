@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.6.8", "name": "0.6.8", "date": "2026-11-28", "title": "An opening before a console game, console tabs and Flatpak games",
+    "highlights": [
+      "An opening before a console game: the case opens and the disc spins up",
+      "Hide a console's tab and keep its games",
+      "Switch .nsz and .xcz games",
+      "Flatpak games on the PC shelf (Linux)",
+      "Up and down go to the chip really below in the menus"
+    ],
+    "sections": [
+      { "h": "New", "items": [
+        ["Opening", "Settings → Look → Opening (Off, On or Short): when a console game starts, its case opens, the disc spins up or the cartridge turns, and the screen lights up. Any key skips it."],
+        ["Console tabs", "Settings → Shelf → Console tabs takes a console's tab away from the top; its games stay on Home, the mixed shelves, your collections and in Find."],
+        ["Switch .nsz and .xcz", "Compressed Switch games are listed, and a merged game and update package counts as the game; of several files the newest version stays."],
+        ["Flatpak games", "On Linux, installed Flatpaks that say they're games join the PC shelf. Settings → PC → Flatpak games."],
+        ["A collection's order", "Collections → a shelf → Order: As added, or As the shelves are, following the Sort panel."],
+        ["Edit details renames", "Details → Edit details starts with the game's name."]
+      ] },
+      { "h": "Changed", "items": [
+        ["Menus", "In the quick menu and the Sort panel, up and down go to the chip really above or below."],
+        ["Settings from a game", "Its sidebar shows the pages on the way to the one open."],
+        ["PC console boxes", "Only for the game's exact title, so a game of its own no longer takes another's box."]
+      ] },
+      { "h": "Fixed", "items": [
+        ["PS3 cases", "In the shape of a PS3 cover, so its logos are no longer cut off."],
+        ["Symbols", "★, ♥, ☆ and arrows no longer show as GitHub's logo."],
+        ["Switch covers on PC games", "The PC band covers the Switch tab."]
+      ] }
+    ]
+  },
+  {
     "version": "0.6.7", "name": "0.6.7", "date": "2026-11-28", "title": "Hide in one key, the games you haven't installed, and RustyShelf offline",
     "highlights": [
       "X hides a game, U puts it back",
