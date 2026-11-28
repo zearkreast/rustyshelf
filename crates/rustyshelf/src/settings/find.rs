@@ -60,7 +60,7 @@ impl Settings {
             // (beta.14) a hidden game: choosing it brings it back to its shelf
             if f.games[i].hidden {
                 rows.push(Row {
-                    label: format!("{title}  ·  Hidden"),
+                    label: format!("{}{title}  ·  Hidden", shelf_mark(&shelf)),
                     value: f.games[i].shelf.clone(),
                     hint: "Hidden: choose to unhide".into(),
                     press: Some(Box::new(move |s: &mut Settings| {
@@ -76,7 +76,7 @@ impl Settings {
                 continue;
             }
             rows.push(Row {
-                label: title,
+                label: format!("{}{title}", shelf_mark(&shelf)),
                 value: f.games[i].shelf.clone(),
                 hint: String::new(),
                 press: Some(Box::new(move |s: &mut Settings| {

@@ -21,6 +21,7 @@ use rustyshelf_core::systems::{systems, Console};
 use rustyshelf_core::{emucfg, emuname, nx2, paths};
 use serde_json::{json, Value};
 
+use crate::bindings;
 use crate::hud::Face;
 use crate::icons::Tone;
 use crate::loading::{self, Base, LibraryRes, LibraryState};
@@ -51,6 +52,7 @@ mod notes;
 mod mstudio;
 mod linuxpc;
 mod logo;
+mod mapping;
 mod pcbacks;
 mod pcbulk;
 mod phone;
@@ -137,6 +139,8 @@ enum Screen {
     WhatsNew,
     /// Look → Accent colour
     Accent,
+    /// Controls → Button mapping
+    Mapping,
     /// the room the PC games take, by drive
     Storage,
     /// which drives a search looks through as well as the usual places (Windows)
@@ -238,9 +242,30 @@ const START_ROWS: &[&str] = &["Opening", "Seamless play"];
 const LEAVING_ROWS: &[&str] = &["Quit combo", "Home menu", "Home menu layout"];
 const DISCORD_ROWS: &[&str] = &["Show what I'm playing on Discord", "Discord application ID"];
 
-/// A mark a text starts with (✓, ♥, ★, ☆) as an icon, whether it's lit, and the text after it.
+/// What a found game's row starts with, for the kind of shelf it's on (Find): a console's, PC, Custom, Ports &
+/// Recomps, Media or Game streaming. Marks no one types, read back as their icons.
+const SHELF_MARK: &str = "\u{2060}d ";
+const PC_MARK: &str = "\u{2060}p ";
+const CUSTOM_MARK: &str = "\u{2060}c ";
+const PORTS_MARK: &str = "\u{2060}r ";
+const MEDIA_MARK: &str = "\u{2060}m ";
+const STREAM_MARK: &str = "\u{2060}s ";
+
+/// The mark for a shelf's kind, by its id.
+fn shelf_mark(shelf: &str) -> &'static str {
+    match shelf {
+        "pc" => PC_MARK,
+        "custom" => CUSTOM_MARK,
+        "ports" => PORTS_MARK,
+        "media" => MEDIA_MARK,
+        "streaming" | "moonlight" => STREAM_MARK,
+        _ => SHELF_MARK,
+    }
+}
+
+/// A mark a text starts with (✓, ♥, ★, ☆, a shelf's kind) as an icon, whether it's lit, and the text after it.
 fn mark(text: &str) -> (Option<(&'static str, bool)>, &str) {
-    for (glyph, icon, lit) in [("✓ ", "check", true), ("♥ ", "fav", true), ("★ ", "star", true), ("☆ ", "star", false)] {
+    for (glyph, icon, lit) in [("✓ ", "check", true), ("♥ ", "fav", true), ("★ ", "star", true), ("☆ ", "star", false), (SHELF_MARK, "disc", false), (PC_MARK, "pc", false), (CUSTOM_MARK, "custom", false), (PORTS_MARK, "ports", false), (MEDIA_MARK, "tv", false), (STREAM_MARK, "stream", false)] {
         if let Some(rest) = text.strip_prefix(glyph) {
             return (Some((icon, lit)), rest);
         }
@@ -273,6 +298,78 @@ fn row_icon(label: &str, value: &str) -> Option<&'static str> {
         "ScreenScraper" => "scan",
         "RomM" => "download",
         "Back to the shelf" => "back",
+        // Look
+        "Language" => "globe",
+        "Theme" => "look",
+        "Accent colour" => "drop",
+        "Keep themes moving while you scroll" => "sparkles",
+        "Custom themes folder" | "Own art folder" | "Games folders" | "PC games folders" | "Steam folder" | "Add a folder of emulators" | "Add from a folder" | "Open the BIOS folder" => "folder",
+        "Make a theme from a picture" | "Art library" | "Box art style" | "Art match" | "Box art" => "art",
+        "Find themes again" | "Reload songs" | "Reload music" | "Reload" | "Check again" | "Count again" | "Refresh all PC covers" => "refresh",
+        "Clock" | "24-hour clock" | "Attract mode starts after" => "clock",
+        "Interface size" => "monitor",
+        "Reduce motion" => "pause",
+        "Start in fullscreen" => "maximize",
+        // Shelf
+        "Open into" => "home",
+        "All games shelf" => "library",
+        "Favorites shelf" | "Favorite" => "fav",
+        "Surprise me" | "Attract mode visits other consoles" => "shuffle",
+        "Emulator case" | "Console box art" | "Sound per console" => "disc",
+        "Attract mode" => "tv",
+        "Attract mode pace" | "Scroll speed" | "Pointer speed" | "Frame rate" => "gauge",
+        "Dim the screen after" => "moon",
+        "Order" | "Sort" | "Reset to default order" => "sort",
+        "Show" | "Show games that aren't on this device" => "show",
+        // Playing
+        "Opening" => "sparkles",
+        "Seamless play" => "resume",
+        "Quit combo" => "quit",
+        "Home menu" => "home",
+        "Home menu layout" => "layout",
+        "Show what I'm playing on Discord" => "message",
+        "Discord application ID" | "Steam Web API key" | "SteamGridDB key" | "Web API key" | "PIN" => "key",
+        // Controls
+        "Controller rumble" => "vibrate",
+        "Buttons" | "Button prompts" | "Wii remote" | "Hold the remote" | "Emulator" | "RetroArch" | "Emulator options" | "Set up my emulators for me" => "controls",
+        "Button mapping" => "keyboard",
+        "Confirm button" => "check",
+        // Sound
+        "Interface sounds" | "Voice" | "Menu music" | "Include the built-in songs" => "sound",
+        "Volume" | "Music volume" | "Boot sound volume" => "volume",
+        "Boot sound" => "power",
+        "Custom sounds" => "plus",
+        // Box art & media
+        "Download box art" | "Download missing PC covers" | "How to get it" | "Downloads" => "download",
+        "Region" => "pin",
+        "Sharpest scans first" => "scan",
+        "Fetch manuals for new games" | "Manuals" | "Manual Studio" | "Open the manual" | "Find a manual" => "man",
+        "Complete sets" => "grid",
+        // System
+        "Internet access" => "wifi",
+        "Restore emulator settings" | "Undo the update's settings changes" | "Undo" | "Undo the last cover download" => "undo",
+        "What's new" | "Show the tour" => "info",
+        "Update by itself" | "Restart to use the new version" => "update",
+        "Export everything" => "save",
+        "Import everything" | "Import" => "load",
+        "Storage" => "drive",
+        "Forget every phone" | "Delete this shelf" | "Remove game" | "Remove an emulator" => "trash",
+        "Epic Games account" | "Epic library" => "store",
+        // a game's own pages
+        "Rename" | "Edit details" => "edit",
+        "Hide from the shelf" => "hide",
+        "Inspect the box" => "isp",
+        "Screenshots" => "shot",
+        "Achievements" => "ach",
+        "Find a game" | "Search games" | "Search for" => "find",
+        "Add to…" | "Make a new shelf" | "+ Add an emulator" | "Add one program" | "Add several programs" => "plus",
+        "Status" => "check",
+        "Lock this game" => "lock",
+        "IGDB match" | "Check IGDB" => "database",
+        "Game launch options" | "Emulator & advanced" | "Launch arguments" | "Start games with" => "controls",
+        "Logo" | "Remove the logo" => "look",
+        "Get every console's logo" => "download",
+        "Platform" | "Port of" => "disc",
         "From" => match value {
             "RetroAchievements" => "ach",
             "Steam" => "store",
@@ -688,6 +785,7 @@ impl Default for Settings {
         SCALE.store(s.ui_scale().to_bits(), std::sync::atomic::Ordering::Relaxed);
         rustyshelf_core::net::set_online(s.internet());
         crate::style::set_accent(s.accent_rgb());
+        crate::bindings::load(&s.cfg);
         s
     }
 }
@@ -1093,6 +1191,15 @@ impl Settings {
         } else if matches!(path, ["ui", "music" | "musicLevel" | "theme" | "clock" | "clock24"]) || path[0] == "ra" {
             self.redraw = true;
             // the music and the shelf read these as they go
+        } else if matches!(path, ["ui", "tabLook"]) {
+            // the logos look, chosen: the consoles without one get theirs
+            self.changed = true;
+            if self.tab_look() == "logo" {
+                self.fetch_all_logos();
+            }
+        } else if matches!(path, ["ui", "keyMap" | "padMap"]) {
+            crate::bindings::load(&self.cfg);
+            self.redraw = true;
         } else if matches!(path, ["ui", "accent"]) {
             crate::style::set_accent(self.accent_rgb());
             (self.redraw, self.panels.redraw) = (true, true);
@@ -1647,6 +1754,7 @@ impl Settings {
             "Box art & media" => ("Covers and manuals: where they come from and when they download.", rows_of(Screen::BoxArt)),
             "Controls" => {
                 let mut rows = without(Screen::Controller, &[LEAVING_ROWS]);
+                rows.insert(0, self.mapping_row());
                 rows.push(open("Phone companion", on_off(self.phone.as_ref().is_some_and(|p| p.state().enabled)), "A phone on your home network as a remote, a keyboard and a second look at your games", Screen::Phone));
                 ("Your controller, the Wii remote and your phone.", rows)
             }
@@ -1677,6 +1785,12 @@ impl Settings {
                             "How the consoles' tabs look: the coloured band their cases carry, their names lettered as on the shelf, or their logos: one from Wikimedia Commons or a picture of yours, chosen on each console's page → Logo. A console without a logo keeps its band.",
                             cycle(&["ui", "tabLook"], TAB_LOOKS.iter().map(|l| json!(l.0)).collect(), at),
                         )
+                    },
+                    Row {
+                        label: "Get every console's logo".into(),
+                        hint: "Each console without a logo gets the first one Wikimedia Commons has for it, for Tab look → Your logos. A logo you chose, or one of your own, stays.".into(),
+                        press: Some(Box::new(|s: &mut Settings| s.fetch_all_logos())),
+                        ..Row::default()
                     },
                 ];
                 rows.extend(only(Screen::Display, SHELF_ROWS));
@@ -1760,6 +1874,7 @@ impl Settings {
             top.1 = 0;
         }
         self.cues.push(("tick", by.signum()));
+        self.motion.turned = by.signum();
         self.note.clear();
         self.redraw = true;
     }
@@ -2994,6 +3109,7 @@ impl Settings {
             Screen::EpicDownloads => self.epic_downloads_page(),
             Screen::WhatsNew => self.whatsnew_page(),
             Screen::Accent => self.accent_page(),
+            Screen::Mapping => self.mapping_page(),
             Screen::Storage => self.storage_page(),
             Screen::Sw2Builds => self.sw2_page(),
             Screen::Art => self.art_page(),
@@ -3239,9 +3355,9 @@ pub fn input(
             (t == TourPage::Quick).then_some(panels::Which::Quick)
         } else if playing.title.is_some() || s.wanted.is_some() {
             None
-        } else if keys.just_pressed(KeyCode::KeyG) {
+        } else if keys.just_pressed(bindings::key(bindings::SORT)) {
             Some(panels::Which::Sort)
-        } else if keys.just_pressed(KeyCode::Tab) || std::mem::take(&mut s.esc_quick) {
+        } else if keys.just_pressed(bindings::key(bindings::QUICK)) || std::mem::take(&mut s.esc_quick) {
             Some(panels::Which::Quick)
         } else {
             s.start_button(start.0, start.1, start.2, now)
@@ -3281,15 +3397,15 @@ pub fn input(
             None
         } else if let Some(page) = s.wanted.take() {
             Some(page)
-        } else if keys.just_pressed(KeyCode::Slash) || (keys.just_pressed(KeyCode::KeyF) && (keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight))) {
+        } else if keys.just_pressed(bindings::key(bindings::FIND)) || (keys.just_pressed(KeyCode::KeyF) && (keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight))) {
             Some(Screen::Find)
-        } else if keys.just_pressed(KeyCode::KeyS) || keys.just_pressed(KeyCode::F1) {
+        } else if keys.just_pressed(bindings::key(bindings::SETTINGS)) || keys.just_pressed(KeyCode::F1) {
             Some(Screen::Root)
-        } else if keys.just_pressed(KeyCode::KeyT) {
+        } else if keys.just_pressed(bindings::key(bindings::TROPHIES)) {
             Some(Screen::Trophies)
         // (as the Electron app: View / Minus opens Details; Settings is in the quick menu, Start. The left face
         // button opens it when it's let go, in play::navigate: held, it hides the game)
-        } else if keys.just_pressed(KeyCode::KeyI) || keys.just_pressed(KeyCode::KeyD) || pad(GamepadButton::Select) {
+        } else if keys.just_pressed(bindings::key(bindings::DETAILS)) || keys.just_pressed(KeyCode::KeyD) || pad(bindings::button(bindings::P_DETAILS)) {
             Some(Screen::Details)
         } else {
             None
@@ -3423,6 +3539,9 @@ pub fn input(
     }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if s.mapping_keys(&keys, &pads) {
+        return;
+    }
     if s.editing.is_some() {
         s.type_text(&typed, &pads, ctrl, shift);
         return;
@@ -3884,7 +4003,7 @@ fn row_list(pg: &mut ChildSpawnerCommands, page: &Page, from: usize, at: usize, 
                             l.spawn(label);
                         });
                     }
-                    None => match sign.or(row_icon(&row.label, &row.value).filter(|_| (iconned || row.label == "From") && !toggle).map(|i| (i, true))) {
+                    None => match sign.or(row_icon(&row.label, &row.value).filter(|_| iconned || row.label == "From").map(|i| (i, true))) {
                         Some((icon, lit)) => {
                             r.spawn(Node { align_items: AlignItems::Center, column_gap: dp(16.0), flex_shrink: 1.0, min_width: px(0), ..default() }).with_children(|l| {
                                 l.spawn(crate::icons::node(icon, if !lit { Tone::Dim } else if chosen || sign.is_some() { Tone::Lit } else { Tone::Dim }, dp(26.0)));
@@ -4054,7 +4173,7 @@ pub fn draw(
     let chosen_row = page.rows.get(at);
     s.motion.theme_row(chosen_row.is_some_and(|r| r.label == "Theme"), now);
     let hint = t(&if s.note.is_empty() { chosen_row.map(|r| r.hint.clone()).unwrap_or_default() } else { s.note.clone() });
-    let card_title = chosen_row.filter(|_| s.note.is_empty()).map(|r| t(bare(&r.label)));
+    let card_title = chosen_row.filter(|_| s.note.is_empty()).map(|r| mark(&t(bare(&r.label))).1.to_string());
     let tab = TABS[s.tab % TABS.len()];
     let style = (s.glyphs(), s.swap());
     let (ok, back) = (rustyshelf_core::pads::button_word(true, style.0, style.1), rustyshelf_core::pads::button_word(false, style.0, style.1));

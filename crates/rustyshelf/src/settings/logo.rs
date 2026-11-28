@@ -58,6 +58,35 @@ impl Settings {
         }));
     }
 
+    /// Every console with a tab and no logo yet gets the first logo Wikimedia Commons has for it, one after another.
+    /// A logo of your own, or one chosen, is left as it is.
+    pub(super) fn fetch_all_logos(&mut self) {
+        if self.logo_got.is_some() {
+            return;
+        }
+        let ids: Vec<String> = self.tab_shelves.iter().map(|t| t.0.clone()).filter(|id| logofind::logo_file(&self.app_root, id).is_none() && !logofind::offered(id).is_empty()).collect();
+        if ids.is_empty() {
+            self.say("Every console Wikimedia Commons has a logo for has one.".into());
+            return;
+        }
+        let (data, root) = (paths::data_dir(&self.app_root), self.app_root.clone());
+        self.say(format!("Getting {} logo{}…", ids.len(), plural_s(ids.len())));
+        self.logo_got = Some(Later::spawn(move || {
+            let (mut got, mut last) = (0, String::new());
+            for id in &ids {
+                match logofind::fetch(&data, id, 0).and_then(|f| logofind::set(&root, id, &f).map_err(|e| e.to_string())) {
+                    Ok(_) => got += 1,
+                    Err(why) => last = why,
+                }
+            }
+            if got == 0 {
+                Err(last)
+            } else {
+                Ok(format!("{got} logo{} on the tabs", if got == 1 { " is" } else { "s are" }))
+            }
+        }));
+    }
+
     pub(super) fn set_logo_file(&mut self, id: &str, file: &Path) {
         let said = match logofind::set(&self.app_root, id, file) {
             Ok(_) => "Your logo is on the tab".to_string(),

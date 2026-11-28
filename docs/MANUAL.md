@@ -411,6 +411,10 @@ on Linux. `RUSTYSHELF_ROOT` points it somewhere else.
 
 ## Controls
 
+These are the usual keys and buttons. Settings → Controls → Button mapping gives the shelf's actions other ones: choose
+a row, then press the key or button to use (one another action had goes to it in exchange). The arrows, Enter and
+Esc, the d-pad and stick, the confirm and back buttons, Start and Guide stay as they are.
+
 | Action | Keyboard | Pad |
 |---|---|---|
 | Choose a game | ← → | D-pad / left stick |

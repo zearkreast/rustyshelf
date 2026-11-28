@@ -821,13 +821,13 @@ pub fn hints(
         LibraryState::Ready(l) => l.shelves.get(cursor.shelf).and_then(|s| s.games.get(cursor.game)).is_some_and(|g| matches!(&g.source, Source::Pc(pc) if pc.source == "playnite")),
         _ => false,
     };
-    let now = (prompts.pad, settings.glyphs(), settings.swap(), install, crate::style::accent_gen());
+    let now = (prompts.pad, settings.glyphs(), settings.swap(), install, crate::style::accent_gen() ^ (crate::bindings::gen() << 16));
     if *shown == Some(now) {
         return;
     }
     *shown = Some(now);
     let play = |label: &'static str| if install && label == "Play" { "Install" } else { label };
-    let list: Vec<(Vec<&str>, &str)> = if prompts.pad { PAD_KEYS.iter().map(|(caps, label)| (caps.iter().map(|c| settings.cap(c)).collect(), play(*label))).collect() } else { KEYS.iter().map(|(caps, label)| (caps.to_vec(), play(*label))).collect() };
+    let list: Vec<(Vec<&str>, &str)> = if prompts.pad { PAD_KEYS.iter().map(|(caps, label)| (caps.iter().map(|c| settings.cap(crate::bindings::shown_button(*c))).collect(), play(*label))).collect() } else { KEYS.iter().map(|(caps, label)| (caps.iter().map(|c| crate::bindings::shown_key(*c)).collect(), play(*label))).collect() };
     // the arrows and the heart aren't in Mona Sans
     let font = |text: &str, weight: u32, size: f32| if text.is_ascii() { mona.font(weight, size) } else { TextFont::from_font_size(FontSize::Px(size)).with_font(face.0.clone()) };
     let (main, rest): (Vec<_>, Vec<_>) = list.iter().partition(|(_, label)| MAIN_KEYS.contains(label));

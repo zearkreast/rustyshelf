@@ -10,6 +10,7 @@ mod android_pad;
 mod android_saf;
 mod appicon;
 mod background;
+mod bindings;
 mod boot;
 mod card;
 mod coverpick;

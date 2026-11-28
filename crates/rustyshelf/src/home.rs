@@ -119,12 +119,14 @@ fn icon_of(id: &str) -> &str {
     match id {
         "shutdown" => "power",
         "shelfhome" => "home",
+        "desktop" => "monitor",
+        "museum" => "library",
         other => other,
     }
 }
 
 pub fn setup(mut commands: Commands, mut home: ResMut<Home>, mut images: ResMut<Assets<Image>>) {
-    for id in ["resume", "save", "load", "shot", "quit", "power", "home", "settings", "sleep", "restart", "quitapp", "back", "ach"] {
+    for id in ["resume", "save", "load", "shot", "quit", "power", "home", "settings", "sleep", "restart", "quitapp", "back", "ach", "monitor", "library"] {
         for (sel, tone) in [(false, crate::icons::Tone::Dim), (true, crate::icons::Tone::Dark)] {
             home.icons.insert((id, sel), crate::icons::get(id, tone));
         }
@@ -304,7 +306,7 @@ pub fn run(
             });
         }
         // (keys_taken: the manual reader or Inspect had the keys last frame; Home and P are theirs)
-        None if !was_open && enabled && !settings.open && !settings.keys_taken && !crate::tour::ON.load(std::sync::atomic::Ordering::Relaxed) && playing.title.is_none() && (keys.just_pressed(KeyCode::Home) || keys.just_pressed(KeyCode::KeyP) || pads.iter().any(|p| p.just_pressed(GamepadButton::Mode))) => {
+        None if !was_open && enabled && !settings.open && !settings.keys_taken && !crate::tour::ON.load(std::sync::atomic::Ordering::Relaxed) && playing.title.is_none() && (keys.just_pressed(KeyCode::Home) || keys.just_pressed(crate::bindings::key(crate::bindings::HOME)) || pads.iter().any(|p| p.just_pressed(GamepadButton::Mode))) => {
             let others = l.shelves.iter().filter(|s| s.id != "home");
             let info = Info {
                 title: "Home".into(),
@@ -340,7 +342,7 @@ pub fn run(
         }
         // the press that opened the menu (or the pad's own echo of it) mustn't close it straight away
         let settled = now - home.since >= 0.45;
-        if settled && (keys.just_pressed(KeyCode::Home) || keys.just_pressed(KeyCode::KeyP)) {
+        if settled && (keys.just_pressed(KeyCode::Home) || keys.just_pressed(crate::bindings::key(crate::bindings::HOME))) {
             press("home", true);
         }
         let (mut x, mut y) = (0, 0);

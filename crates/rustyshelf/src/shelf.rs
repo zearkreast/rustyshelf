@@ -501,7 +501,7 @@ pub fn inspect(
     // (a Steam, store or added game's case, and a media app's, doesn't open)
     let opens = here.is_some_and(|(g, _)| g.source == Source::Rom);
     let media = here.map_or_else(|| "disc".into(), |(_, s)| looks::media_word_lower(&s.id));
-    let toggle = keys.just_pressed(KeyCode::KeyV) || pad(GamepadButton::RightThumb);
+    let toggle = keys.just_pressed(crate::bindings::key(crate::bindings::INSPECT)) || pad(crate::bindings::button(crate::bindings::P_INSPECT));
     // (the quick menu's or Details' Inspect: they closed on the key that chose it)
     let asked = std::mem::take(&mut settings.inspect_asked);
     // a game asked to start with its opening: it plays here, then the game is asked for again

@@ -14,6 +14,7 @@ use rustyshelf_core::presence::Presence;
 use rustyshelf_core::library::ShelfKind;
 use rustyshelf_core::scanner::{Source, Tile};
 
+use crate::bindings;
 use crate::hud::Toast;
 use crate::padwatch::{self, Watch};
 use crate::loading::{LibraryRes, LibraryState};
@@ -373,8 +374,8 @@ pub fn navigate(
     }
 
     let n_shelves = l.shelves.len();
-    let shelf_step = (keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::PageDown) || pad(GamepadButton::RightTrigger2)) as i32
-        - (keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyQ) || keys.just_pressed(KeyCode::PageUp) || pad(GamepadButton::LeftTrigger2)) as i32;
+    let shelf_step = (keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(bindings::key(bindings::NEXT_SHELF)) || keys.just_pressed(KeyCode::PageDown) || pad(bindings::button(bindings::P_NEXT_SHELF))) as i32
+        - (keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(bindings::key(bindings::PREV_SHELF)) || keys.just_pressed(KeyCode::PageUp) || pad(bindings::button(bindings::P_PREV_SHELF))) as i32;
     if shelf_step != 0 && !asked {
         cursor.shelf = (cursor.shelf as i32 + shelf_step).rem_euclid(n_shelves as i32) as usize;
         cursor.land = true;
@@ -390,7 +391,8 @@ pub fn navigate(
         cursor.game = (cursor.game as i32 + step).clamp(0, n as i32 - 1) as usize;
     }
     // to the next letter's first game, or back to this letter's first and then the one before's (app.js letter())
-    let letter_step = (keys.just_pressed(KeyCode::KeyC) || pad(GamepadButton::RightTrigger)) as i32 - (keys.just_pressed(KeyCode::KeyZ) || pad(GamepadButton::LeftTrigger)) as i32;
+    let letter_step = (keys.just_pressed(bindings::key(bindings::NEXT_LETTER)) || pad(bindings::button(bindings::P_NEXT_LETTER))) as i32
+        - (keys.just_pressed(bindings::key(bindings::PREV_LETTER)) || pad(bindings::button(bindings::P_PREV_LETTER))) as i32;
     if letter_step != 0 && n > 0 && !asked {
         let letter = |g: &rustyshelf_core::scanner::Game| g.title.chars().next().filter(char::is_ascii_alphabetic).map_or('#', |c| c.to_ascii_uppercase());
         let starts: Vec<usize> = (0..n).filter(|&i| i == 0 || letter(&shelf.games[i]) != letter(&shelf.games[i - 1])).collect();
@@ -417,7 +419,8 @@ pub fn navigate(
         sounds.play("tick", if cursor.game < was { -1 } else { 1 });
     }
     // Y on the pad: a tap turns the case, a hold makes the game a favourite
-    let (y_down, y_up) = (pad(GamepadButton::North), pads.iter().any(|p| p.just_released(GamepadButton::North)));
+    let y = bindings::button(bindings::P_FLIP_FAVORITE);
+    let (y_down, y_up) = (pad(y), pads.iter().any(|p| p.just_released(y)));
     if y_down {
         repeat.y_since = Some(now);
     }
@@ -427,7 +430,7 @@ pub fn navigate(
         repeat.y_since = None;
     }
     // the chosen case turns round to show its back, and round again
-    if (keys.just_pressed(KeyCode::KeyF) || y_tap) && n > 0 {
+    if (keys.just_pressed(bindings::key(bindings::FLIP)) || y_tap) && n > 0 {
         cursor.flipped = !cursor.flipped;
         sounds.play("flip", 1);
     }
@@ -435,7 +438,7 @@ pub fn navigate(
         Source::Tile(t) => Some(t),
         _ => None,
     };
-    if let Some(g) = shelf.games.get(cursor.game).filter(|g| tile(g).is_none() && (keys.just_pressed(KeyCode::KeyH) || y_held)) {
+    if let Some(g) = shelf.games.get(cursor.game).filter(|g| tile(g).is_none() && (keys.just_pressed(bindings::key(bindings::FAVORITE)) || y_held)) {
         let on = settings.toggle_favorite(&g.id);
         sounds.play(if on { "toast" } else { "back" }, 1);
         rumble.pulse(0.0, 0.3, 70);
@@ -443,7 +446,8 @@ pub fn navigate(
     }
     // X hides the chosen game, and U soon after puts it back (MicaelTek's quick hide, from their boxshelf-source
     // fork). On the pad it's the left face button held; a tap of it puts the game back just after, else opens Details.
-    let (x_down, x_up) = (pad(GamepadButton::West), pads.iter().any(|p| p.just_released(GamepadButton::West)));
+    let x = bindings::button(bindings::P_DETAILS_HIDE);
+    let (x_down, x_up) = (pad(x), pads.iter().any(|p| p.just_released(x)));
     if x_down {
         repeat.x_since = Some(now);
     }
@@ -454,7 +458,7 @@ pub fn navigate(
     let x_tap = x_up && repeat.x_since.take().is_some();
     let undo = repeat.undo.take().filter(|u| now - u.2 < UNDO);
     if let Some((id, title, at)) = undo {
-        if x_tap || keys.just_pressed(KeyCode::KeyU) {
+        if x_tap || keys.just_pressed(bindings::key(bindings::UNHIDE)) {
             settings.toggle_hidden(&id);
             sounds.play("toast", 1);
             toast.show_with("show", format!("{title} is back on the shelf"), now, 3.0);
@@ -464,8 +468,8 @@ pub fn navigate(
     } else if x_tap {
         return settings.open_details();
     }
-    if keys.just_pressed(KeyCode::KeyX) || x_held {
-        let undo_key = if x_held { settings.cap("sq") } else { "U" };
+    if keys.just_pressed(bindings::key(bindings::HIDE)) || x_held {
+        let undo_key = if x_held { settings.cap(bindings::button_cap(x).unwrap_or("sq")) } else { bindings::key_name(bindings::key(bindings::UNHIDE)).unwrap_or("U") };
         if settings.kid_on() {
             toast.show_with("lock", KID_SAYS, now, 3.0);
         } else if let Some(g) = shelf.games.get(cursor.game).filter(|g| tile(g).is_none()) {
@@ -479,7 +483,8 @@ pub fn navigate(
 
     let go = asked || keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) || pad(settings.confirm().0);
     // the left stick's click: a tap rolls the Surprise me case, a hold opens Find a game
-    let (stick_down, stick_up) = (pad(GamepadButton::LeftThumb), pads.iter().any(|p| p.just_released(GamepadButton::LeftThumb)));
+    let stick = bindings::button(bindings::P_SURPRISE_FIND);
+    let (stick_down, stick_up) = (pad(stick), pads.iter().any(|p| p.just_released(stick)));
     if stick_down {
         repeat.stick_since = Some(now);
     }
@@ -490,7 +495,7 @@ pub fn navigate(
     let stick_tap = stick_up && repeat.stick_since.take().is_some();
     // R: the Surprise me case rolls, and rolls again
     let mut roll = false;
-    if keys.just_pressed(KeyCode::KeyR) || stick_tap {
+    if keys.just_pressed(bindings::key(bindings::SURPRISE)) || stick_tap {
         match shelf.games.iter().position(|g| tile(g) == Some(Tile::Surprise)) {
             Some(i) => {
                 (cursor.game, cursor.flipped, roll) = (i, false, true);

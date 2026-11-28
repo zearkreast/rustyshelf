@@ -24,6 +24,9 @@ const ENTER: f32 = 0.16;
 const DETAILS: f32 = 0.55;
 /// Reduce motion: fades only, and quicker
 const QUICK: f32 = 0.12;
+/// a tab's page coming in from the side it was turned to: how far (logical pixels) and how long
+const TAB_SLIDE: f32 = 48.0;
+const TAB: f32 = 0.24;
 /// While the Theme row is chosen the page fades back to this, so the shelf behind shows the theme as it's changed,
 /// and comes back once another row is (settings.css .peek, here held for as long as the row is chosen)
 const PEEK_FADE: f32 = 0.35;
@@ -57,6 +60,10 @@ pub struct SettingsMotion {
     peek: Ease<f32>,
     /// the page has faded back for a peek: the shelf behind is drawn
     pub(super) peeking: bool,
+    /// the side a tab was just turned to (-1 left, 1 right), and the side the page on screen came in from (0: from
+    /// below, as a page does)
+    pub(super) turned: i32,
+    side: i32,
 }
 
 /// The rows' scrolling frame.
@@ -133,6 +140,7 @@ impl SettingsMotion {
         }
         if page != self.page {
             (self.page, self.page_at, self.details, self.snap, self.placed) = (page, now, details, true, false);
+            self.side = std::mem::take(&mut self.turned);
         }
         false
     }
@@ -282,9 +290,16 @@ pub fn animate(
     for mut t in &mut pressed {
         t.scale = Vec2::splat(1.0 - 0.015 * nudge);
     }
-    let enter = 1.0 - motion::progress(now, m.page_at, m.length(if m.details { DETAILS } else { ENTER }), if m.details { PANEL } else { OUT });
+    let enter = 1.0 - motion::progress(now, m.page_at, m.length(if m.details { DETAILS } else if m.side != 0 { TAB } else { ENTER }), if m.details { PANEL } else { OUT });
     for mut t in &mut page {
-        t.translation = if m.details { Val2::new(Val::Vw(6.0 * enter), Val::Px(0.0)) } else { Val2::px(0.0, 10.0 * enter) };
+        t.translation = if m.details {
+            Val2::new(Val::Vw(6.0 * enter), Val::Px(0.0))
+        } else if m.side != 0 {
+            // a tab to the right comes in from the right, one to the left from the left
+            Val2::px(TAB_SLIDE * m.side as f32 * enter, 0.0)
+        } else {
+            Val2::px(0.0, 10.0 * enter)
+        };
     }
 }
 
