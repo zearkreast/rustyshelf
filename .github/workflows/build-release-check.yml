@@ -1,4 +1,4 @@
-# RustyShelf: the check that runs on every push to rustyshelf. It reads the pushed commit's message
+# RustyShelf: the check that runs on every push (but to main, Boxshelf's snapshot). It reads the pushed commit's message
 # (scripts/release-version.js) and decides one of four things, all of them about the native app (crates/):
 #   none     a normal commit: this run finishes here, nothing else runs
 #   build    "For build…" → calls build.yml: the Windows, Linux and Android builds, kept as the run's downloads
@@ -6,11 +6,12 @@
 #   alpha    "For alpha" → calls alpha.yml: Windows and Android, as a prerelease vA.B.C-alpha.N
 # A.B.C is the Cargo workspace's version; a build is A.B.C.DDDD, DDDD the build of it. Android's versionCode grows
 # with every build. The Electron app's builds are on the archive/electron branch.
+# Another branch than rustyshelf is only ever built: "For version" and "For alpha" there do nothing.
 name: Build/release check
 
 on:
   push:
-    branches: [rustyshelf]
+    branches: ['**', '!main']
 
 # the called workflows inherit these: the release job needs to write (create the release)
 permissions:
@@ -40,22 +41,28 @@ jobs:
         id: v
         env:
           MSG: ${{ github.event.head_commit.message }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -o pipefail
           git fetch --tags --force --quiet
           git tag -l 'v*' > "$RUNNER_TEMP/tags.txt"
           CARGO=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
-          node scripts/release-version.js "$MSG" "$RUNNER_TEMP/tags.txt" "" "$CARGO" | tee -a "$GITHUB_OUTPUT"
+          node scripts/release-version.js "$MSG" "$RUNNER_TEMP/tags.txt" "" "$CARGO" > "$RUNNER_TEMP/decided.txt"
+          if [ "$BRANCH" != rustyshelf ] && grep -qE '^kind=(release|alpha)$' "$RUNNER_TEMP/decided.txt"; then
+            { echo build=false; echo kind=none; echo "reason=releases and alphas come only from rustyshelf, not $BRANCH"; } > "$RUNNER_TEMP/decided.txt"
+          fi
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/decided.txt"
 
       - name: Summary
         env:
           KIND: ${{ steps.v.outputs.kind }}
           VERSION: ${{ steps.v.outputs.version }}
           REASON: ${{ steps.v.outputs.reason }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           case "$KIND" in
             release) echo "### Release RustyShelf $VERSION: builds, then the release" >> "$GITHUB_STEP_SUMMARY" ;;
-            build) echo "### Build RustyShelf $VERSION: builds, kept as this run's downloads" >> "$GITHUB_STEP_SUMMARY" ;;
+            build) echo "### Build RustyShelf $VERSION ($BRANCH): builds, kept as this run's downloads" >> "$GITHUB_STEP_SUMMARY" ;;
             alpha) echo "### Alpha of the native app $VERSION: the Windows and Android builds, then a prerelease" >> "$GITHUB_STEP_SUMMARY" ;;
             *) echo "### Nothing to build: $REASON" >> "$GITHUB_STEP_SUMMARY" ;;
           esac

@@ -13,7 +13,7 @@
 
 [![Lisans: GPL v3](https://img.shields.io/badge/lisans-GPL--3.0-blue)](LICENSE)
 [![Platformlar: Windows, Linux, Android](https://img.shields.io/badge/platformlar-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-informational)](#kurulum)
-[![Build/release check](https://github.com/zearkreast/rustyshelf/actions/workflows/build-release-check.yml/badge.svg)](https://github.com/zearkreast/rustyshelf/actions/workflows/build-release-check.yml)
+[![Build/release check](https://github.com/zearkreast/rustyshelf/actions/workflows/build-release-check.yml/badge.svg?branch=rustyshelf)](https://github.com/zearkreast/rustyshelf/actions/workflows/build-release-check.yml)
 [![Rust + Bevy](https://img.shields.io/badge/app-Rust%20%2B%20Bevy-CE422B?logo=rust&logoColor=white)](docs/MANUAL.md#run-from-source)
 
 </div>

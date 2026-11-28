@@ -437,8 +437,10 @@ Those scripts are on the `archive/electron` branch, as they run the Electron app
 
 ### Release builds
 
-Every push to `rustyshelf` triggers **Build/release check** (`.github/workflows/build-release-check.yml`), which decides
-what to do from the commit message:
+Every push to `rustyshelf`, or to any other branch but `main`, triggers **Build/release check**
+(`.github/workflows/build-release-check.yml`), which decides what to do from the commit message. On a branch other than
+`rustyshelf` only `For build` does anything, so a branch can be built (`node scripts/push-build.js "…"` on it) without
+ever releasing:
 
 | Commit message contains | Result |
 |---|---|
