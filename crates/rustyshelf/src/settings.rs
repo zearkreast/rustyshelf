@@ -43,7 +43,7 @@ mod find;
 mod igdbmatch;
 mod kid;
 pub use kid::kid_hidden;
-pub use notes::notes;
+pub use notes::{notes, Notes};
 mod manuals;
 mod moving;
 pub mod panels;
