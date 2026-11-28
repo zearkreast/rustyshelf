@@ -97,6 +97,20 @@ fn settings_on_disk(mut exit: MessageReader<AppExit>, mut life: MessageReader<be
     }
 }
 
+/// The renderer on one graphics API rather than every one there is. Bevy opens Vulkan, DX12 and OpenGL together to
+/// choose among them, which on a laptop with two GPUs loads four drivers that stay in memory for nothing. On Windows
+/// it's Vulkan when the system has it, else DX12; WGPU_BACKEND still picks another. The allocator takes smaller
+/// blocks, so less memory is set aside that isn't used.
+fn gpu_settings() -> bevy::render::settings::WgpuSettings {
+    use bevy::render::settings::{Backends, MemoryHints, WgpuSettings};
+    let mut s = WgpuSettings { memory_hints: MemoryHints::MemoryUsage, ..default() };
+    if cfg!(windows) && Backends::from_env().is_none() {
+        let system = std::env::var_os("SystemRoot").map_or_else(|| std::path::PathBuf::from(r"C:\Windows"), std::path::PathBuf::from);
+        s.backends = Some(if system.join("System32").join("vulkan-1.dll").is_file() { Backends::VULKAN } else { Backends::DX12 });
+    }
+    s
+}
+
 pub fn run() {
     paths::quiet_drive_errors();
     // before anything reads the settings: a waiting change put in, a new version's safety copy
@@ -114,6 +128,7 @@ pub fn run() {
                     }),
                     ..default()
                 })
+                .set(bevy::render::RenderPlugin { render_creation: bevy::render::settings::RenderCreation::Automatic(Box::new(gpu_settings())), ..default() })
         )
         .insert_resource(loading::start_library())
         .init_resource::<loading::Refresh>()
