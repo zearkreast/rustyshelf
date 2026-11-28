@@ -82,6 +82,22 @@ pub struct Panels {
     quit: bool,
     /// opened on the Home shelf, which keeps its own order
     home: bool,
+    /// each chip's line, place in it and middle on screen, as last laid out: up and down go to the chip that's
+    /// really above or below when a line wraps, or is laid out as a grid
+    chips: Vec<(usize, usize, Vec2)>,
+}
+
+/// A chip of a panel: its line and its place in it.
+#[derive(Component)]
+pub struct ChipAt(pub usize, pub usize);
+
+/// Keeps where each chip is on screen, for up and down (`Settings::chip_toward`).
+pub fn chip_places(mut s: ResMut<Settings>, chips: Query<(&ChipAt, &bevy::ui::UiGlobalTransform)>) {
+    let now: Vec<(usize, usize, Vec2)> = chips.iter().map(|(c, t)| (c.0, c.1, t.translation)).collect();
+    if s.panels.chips != now {
+        // (where things are isn't a change of the settings: nothing is drawn again for it)
+        s.bypass_change_detection().panels.chips = now;
+    }
 }
 
 #[derive(Component)]
@@ -233,9 +249,18 @@ impl Settings {
         match which {
             Which::Sort => {
                 if dy != 0 {
-                    self.panels.sort_row = 1 - self.panels.sort_row;
-                    self.cues.push(("tick", dy));
-                    self.panels.redraw = true;
+                    // a wrapped line's chip below (or above) first, then the other line
+                    let line = if self.panels.sort_row == 0 { "Sort by" } else { "Show" };
+                    let list: Vec<String> = if self.panels.sort_row == 0 { SORTS.iter().map(|s| s.0.to_string()).collect() } else { self.filters.iter().map(|f| f.0.clone()).collect() };
+                    let at = list.iter().position(|v| *v == self.panel_value(line)).unwrap_or(0);
+                    match self.chip_toward(self.panels.sort_row, at, dy) {
+                        Some(to) => self.step_chip(line, to as i32 - at as i32),
+                        None => {
+                            self.panels.sort_row = 1 - self.panels.sort_row;
+                            self.cues.push(("tick", dy));
+                            self.panels.redraw = true;
+                        }
+                    }
                 }
                 if dx != 0 {
                     let line = if self.panels.sort_row == 0 { "Sort by" } else { "Show" };
@@ -249,6 +274,21 @@ impl Settings {
             Which::Quick => self.quick_keys(dx, dy, enter, esc, keys.just_pressed(KeyCode::Tab) || pad(GamepadButton::Start) || pad(GamepadButton::Select), now),
         }
         true
+    }
+
+    /// The chip of the same line that's really below (`dy` 1) or above (-1) this one on screen, the nearest across;
+    /// None when the line has no other row of chips that way.
+    fn chip_toward(&self, line: usize, chip: usize, dy: i32) -> Option<usize> {
+        let here = self.panels.chips.iter().find(|c| c.0 == line && c.1 == chip)?.2;
+        self.panels
+            .chips
+            .iter()
+            .filter(|c| c.0 == line && (c.2.y - here.y) * dy as f32 > 4.0)
+            .min_by(|a, b| {
+                let key = |c: &&(usize, usize, Vec2)| ((c.2.y - here.y).abs() / 8.0).round() as i32;
+                key(a).cmp(&key(b)).then((a.2.x - here.x).abs().total_cmp(&(b.2.x - here.x).abs()))
+            })
+            .map(|c| c.1)
     }
 
     /// Steps a line of chips (the order, or the filter) to the next or the one before, and applies it.
@@ -282,7 +322,12 @@ impl Settings {
                 self.cues.push(("back", 1));
                 return;
             }
-            if dy != 0 {
+            // the chip really below (or above) in the same line first: the Power tiles are a grid, and a long line wraps
+            let toward = if dy != 0 { self.chip_toward(self.panels.line, self.panels.chip, dy) } else { None };
+            if let Some(to) = toward {
+                (self.panels.chip, self.panels.redraw) = (to, true);
+                self.cues.push(("tick", dy));
+            } else if dy != 0 {
                 let to = self.panels.line as i32 + dy;
                 if to < 0 {
                     (self.panels.sub, self.panels.redraw) = (None, true);
@@ -626,8 +671,9 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
     let t = |x: &str| rustyshelf_core::i18n::tr(&lang, x);
     let text = |x: String, weight: u32, size: f32, color: Color| (Text::new(x), mona.font(weight, size), TextColor(color));
     let words = |x: String, weight: u32, size: f32| (Text::new(x), mona.font(weight, size));
-    let chip = |p: &mut ChildSpawnerCommands, label: String, cur: bool, lit: bool| {
+    let chip = |p: &mut ChildSpawnerCommands, label: String, cur: bool, lit: bool, at: ChipAt| {
         let mut c = p.spawn((
+            at,
             Node { padding: UiRect::axes(px(14), px(7)), border: UiRect::all(px(1)), border_radius: BorderRadius::MAX, ..default() },
             BackgroundColor(if lit { LIGHT } else { Color::srgba(1.0, 1.0, 1.0, 0.06) }),
             BorderColor::all(if cur && !lit { Color::srgba(1.0, 1.0, 1.0, 0.16) } else { Color::NONE }),
@@ -666,9 +712,9 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                 .with_children(|row| {
                                     row.spawn((Node { width: px(64), flex_shrink: 0.0, ..default() }, text(t(name), 400, 12.0, DIM)));
                                     row.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), ..default() }).with_children(|opts| {
-                                        for (v, label) in &chips {
+                                        for (ci, (v, label)) in chips.iter().enumerate() {
                                             let on = *v == cur;
-                                            chip(opts, t(label), on, on && active);
+                                            chip(opts, t(label), on, on && active, ChipAt(i, ci));
                                         }
                                     });
                                 });
@@ -820,6 +866,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                                     _ => Color::srgba(1.0, 1.0, 1.0, 0.05),
                                                 };
                                                 let mut tile = grid.spawn((
+                                                    ChipAt(li, ci),
                                                     Node { flex_basis: percent(40), flex_grow: 1.0, height: px(54), column_gap: px(12), align_items: AlignItems::Center, padding: UiRect::horizontal(px(16)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(14)), ..default() },
                                                     BackgroundColor(fill),
                                                     BorderColor::all(if on { Color::NONE } else { Color::srgba(1.0, 1.0, 1.0, 0.10) }),
@@ -845,7 +892,7 @@ fn build(commands: &mut Commands, s: &Settings, which: Which, mona: &crate::hud:
                                                 }
                                                 ln.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), ..default() }).with_children(|opts| {
                                                     for (ci, (v, label)) in chips.iter().enumerate() {
-                                                        chip(opts, t(label), *v == cur, li == s.panels.line && ci == s.panels.chip);
+                                                        chip(opts, t(label), *v == cur, li == s.panels.line && ci == s.panels.chip, ChipAt(li, ci));
                                                     }
                                                 });
                                             });
