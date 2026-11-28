@@ -30,6 +30,10 @@ const EYE_Y: f32 = 0.42;
 const SKIN: f32 = 0.0008;
 /// cases further from the chosen one than this aren't shown (app.js WIN, less the two that fade)
 const IN_VIEW: usize = 13;
+/// cases this near the chosen one wear their pictures (a few past those shown, so a step along finds them on); one
+/// further than `BARE` gives them back, so a long shelf holds a few dozen on the card
+const DRESSED: usize = IN_VIEW + 8;
+const BARE: usize = IN_VIEW + 16;
 /// seconds a case takes to its place, and to turn round (style.css: .slot and .box)
 const SLIDE: f32 = 0.55;
 const TURN: f32 = 0.75;
@@ -132,6 +136,11 @@ pub struct Slot {
     glare: Handle<StandardMaterial>,
     /// its back and its spine's picture, asked for once it's chosen: each one's picture, and the sheet it goes on
     late: Vec<(Art, Sheet)>,
+    /// those asked for since, given back with the rest once it's far off
+    worn: Vec<(Art, Sheet)>,
+    /// its cover (on its front and in the floor) and its painted spine, worn while it's near the chosen one
+    near: Vec<(Art, Sheet)>,
+    dressed: bool,
     inner: Inner,
 }
 
@@ -756,8 +765,9 @@ pub struct Covers {
     asks: u64,
 }
 
-/// decoded pictures kept at most (a cover is about 0.7 MB of video memory)
-const KEPT: usize = 900;
+/// decoded pictures kept at most (a cover is about 0.7 MB of video memory): the cases near the chosen one and the
+/// last few dozen passed, so stepping back finds them ready
+const KEPT: usize = 240;
 
 impl Covers {
     /// Lets go of a picture whose file has changed: it's read again the next time it's wanted.
@@ -771,6 +781,14 @@ impl Covers {
     pub fn of(&self, g: &rustyshelf_core::scanner::Game, own: &str) -> Option<Handle<Image>> {
         let key = cover_of(g, own, &looks::look_for(own, g)).0.key();
         self.loaded.get(&key).and_then(|c| c.as_ref()).map(|c| c.0.clone())
+    }
+
+    /// Stops a sheet waiting for its picture: the case it's on is far off now.
+    fn unwant(&mut self, sheet: &Handle<StandardMaterial>) {
+        // (the key stays, so the picture in flight isn't asked for twice)
+        for sheets in self.waiting.values_mut() {
+            sheets.retain(|s| s.0 != *sheet);
+        }
     }
 
     /// Puts a picture on a sheet: at once when it's loaded, else when it arrives.
@@ -805,6 +823,10 @@ fn show(materials: &mut Assets<StandardMaterial>, sheet: &Sheet, img: &Handle<Im
     };
     m.base_color_texture = Some(img.clone());
     m.uv_transform = bevy::math::Affine2::from_scale_angle_translation(scale, 0.0, offset);
+    // (a sheet that waits clear, as a spine's own picture does, shows once its picture is on)
+    if m.base_color == Color::NONE {
+        m.base_color = Color::WHITE;
+    }
 }
 
 pub fn color(c: Rgba) -> Color {
@@ -941,6 +963,9 @@ fn mirror() -> Mesh {
         .with_inserted_indices(Indices::U32(vec![0, 3, 2, 0, 2, 1]))
 }
 
+/// sizes of case whose light is kept painted
+const PAINTED_KEPT: usize = 6;
+
 /// What every case is made of: the shape of its faces, the plastic and the light.
 #[derive(Resource)]
 pub struct Kit {
@@ -959,7 +984,7 @@ pub struct Kit {
     cloud: Handle<StandardMaterial>,
     /// the case the plastic and the light were painted for
     made_for: (f32, f32, f32),
-    /// the plastic and the light for each size of case met so far
+    /// the plastic and the light for the sizes of case met lately
     painted: HashMap<(u32, u32, u32), CaseLight>,
     /// the heart and the cloud have their pictures
     marks: bool,
@@ -1228,6 +1253,10 @@ pub fn measure(
                     .map(|css| overlay(&mut images, css, now.bd, 8.0)),
                     strip: overlay(&mut images, "linear-gradient(180deg,rgba(255,255,255,.08),transparent 80%)", 8.0, now.bh * 0.38),
                 };
+                // (a window dragged wider paints a set at every step: only the last few sizes are kept)
+                if kit.painted.len() >= PAINTED_KEPT {
+                    kit.painted.clear();
+                }
                 kit.painted.insert(key, p.clone());
                 p
             }
@@ -1399,8 +1428,6 @@ pub fn build_shelf(
         let grey = |art: Art, bright: f32, contrast: f32| if g.not_installed { Art::Grey(Box::new(art), bright, contrast) } else { art };
         let cover = grey(cover, 0.55, 0.9);
         let front_key = cover.key();
-        covers.want(cover.clone(), (front.clone(), sheet_w / sheet_h), &loader, &mut materials);
-        covers.want(cover, (mirrored.clone(), sheet_w / sheet_h), &loader, &mut materials);
         // painted at twice the pixels it stands in: the chosen case comes nearer
         let label = match tile {
             Some(Tile::Emulator) => "EMU".into(),
@@ -1408,7 +1435,14 @@ pub fn build_shelf(
             _ => look.spine_band.as_ref().map_or(String::new(), |b| b.label.clone()),
         };
         let drawn = Art::Spine { look: Box::new(look.clone()), title: g.title.clone(), label, width: (stage.bh * d * 2.0).round().max(2.0) as u32, height: (stage.bh * 2.0).round().max(2.0) as u32, edge: edge * stage.bh };
-        covers.want(grey(drawn, 0.6, 1.0), (spine.clone(), 0.0), &loader, &mut materials);
+        let near = vec![(cover.clone(), (front.clone(), sheet_w / sheet_h)), (cover, (mirrored.clone(), sheet_w / sheet_h)), (grey(drawn, 0.6, 1.0), (spine.clone(), 0.0))];
+        // (the rest are dressed as the chosen one comes near them)
+        let dressed = i.abs_diff(cursor.game) <= DRESSED;
+        if dressed {
+            for (art, sheet) in near.iter().cloned() {
+                covers.want(art, sheet, &loader, &mut materials);
+            }
+        }
         let mut late = vec![(
             match g.art.back.clone() {
                 Some(path) => Art::File(path),
@@ -1453,6 +1487,9 @@ pub fn build_shelf(
             sheet: sheet_w / sheet_h,
             glare: glare.clone(),
             late,
+            worn: Vec::new(),
+            near,
+            dressed,
             inner: Inner { w, d, sheet: Vec2::new(sheet_w, sheet_h), case: look.case_color, side: look.case_side, console: own.id.clone() },
         };
         commands.spawn((slot, Transform::default(), Visibility::Hidden)).with_children(|s| {
@@ -1535,11 +1572,6 @@ pub fn apply_covers(
         for sheet in covers.waiting.remove(&d.path).unwrap_or_default() {
             if let Some((img, aspect)) = &done {
                 show(&mut materials, &sheet, img, *aspect);
-                if let Some(mut m) = materials.get_mut(&sheet.0) {
-                    if m.base_color == Color::NONE {
-                        m.base_color = Color::WHITE;
-                    }
-                }
             }
         }
         covers.loaded.insert(d.path, done);
@@ -1560,10 +1592,35 @@ pub fn apply_covers(
             covers.used.remove(&k);
         }
     }
-    for mut s in slots.iter_mut().filter(|s| s.index == cursor.game && !s.late.is_empty()) {
-        for (art, sheet) in std::mem::take(&mut s.late) {
+    let mut dress: Vec<Mut<Slot>> = slots.iter_mut().filter(|s| !s.dressed && s.index.abs_diff(cursor.game) <= DRESSED).collect();
+    dress.sort_by_key(|s| s.index.abs_diff(cursor.game));
+    for mut s in dress {
+        s.dressed = true;
+        for (art, sheet) in s.near.clone() {
             covers.want(art, sheet, &loader, &mut materials);
         }
+    }
+    for mut s in slots.iter_mut().filter(|s| s.dressed && s.index.abs_diff(cursor.game) > BARE) {
+        s.dressed = false;
+        let worn = std::mem::take(&mut s.worn);
+        for (i, (_, sheet)) in s.near.iter().chain(&worn).enumerate() {
+            covers.unwant(&sheet.0);
+            if let Some(mut m) = materials.get_mut(&sheet.0) {
+                m.base_color_texture = None;
+                // (a spine's own picture lies over the painted one: bare, it's clear again rather than white)
+                if i >= s.near.len() && m.alpha_mode == AlphaMode::Blend {
+                    m.base_color = Color::NONE;
+                }
+            }
+        }
+        s.late.extend(worn);
+    }
+    for mut s in slots.iter_mut().filter(|s| s.index == cursor.game && !s.late.is_empty()) {
+        let late = std::mem::take(&mut s.late);
+        for (art, sheet) in late.iter().cloned() {
+            covers.want(art, sheet, &loader, &mut materials);
+        }
+        s.worn.extend(late);
     }
 }
 

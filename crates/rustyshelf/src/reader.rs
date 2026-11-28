@@ -19,8 +19,8 @@ use crate::sound::Sounds;
 
 /// The tallest a page is kept, in pixels: small print stays readable, a scan of any size fits the card's memory.
 const TALLEST: u32 = 1600;
-/// pages kept ready at most
-const KEPT: usize = 24;
+/// pages kept ready at most: those read ahead and a few behind (a page is up to 10 MB on the card)
+const KEPT: usize = 10;
 /// how close a zoomed page's edges come to the screen's, in pixels; the room kept under it for the keys
 const EDGE: f32 = 24.0;
 const FOOT: f32 = 110.0;
@@ -78,6 +78,9 @@ impl Reader {
     pub fn close(&mut self) {
         self.keep();
         (self.open, self.fresh, self.z, self.pan) = (false, true, 1.0, Vec2::ZERO);
+        // (its pages are read again when it's opened again, rather than held while it's shut)
+        self.ready.clear();
+        self.asked.clear();
     }
 
     fn keep(&mut self) {
@@ -309,10 +312,15 @@ pub fn run(
     }
     let read: Vec<Decoded> = reader.read.lock().map(|rx| rx.try_iter().collect()).unwrap_or_default();
     for (file, picture) in read {
+        // (a page read for a manual since shut)
+        if !reader.open {
+            continue;
+        }
         if reader.ready.len() >= KEPT {
-            let (left, right) = reader.spread();
-            let shown: Vec<PathBuf> = [left, right].into_iter().flatten().cloned().collect();
-            if let Some(old) = reader.ready.keys().find(|k| !shown.contains(k)).cloned() {
+            // the page furthest from the open one goes: never one in view or read ahead
+            let at = reader.at;
+            let far = |k: &PathBuf| reader.pages.iter().position(|p| p == k).map_or(usize::MAX, |i| i.abs_diff(at));
+            if let Some(old) = reader.ready.keys().max_by_key(|k| far(k)).cloned() {
                 reader.ready.remove(&old);
                 reader.asked.remove(&old);
             }
@@ -366,7 +374,15 @@ pub fn run(
             Part::Left | Part::Right => {
                 let page = if matches!(part, Part::Left) { &left } else { &right };
                 node.display = if page.is_some() { Display::Flex } else { Display::None };
-                let Some((picture, shape)) = page else { continue };
+                let Some((picture, shape)) = page else {
+                    // (a page no longer kept isn't held by its picture either)
+                    if let Some((_, mut image)) = children.and_then(|c| c.first()).and_then(|c| pictures.get_mut(*c).ok()) {
+                        if image.image != Handle::default() {
+                            image.image = Handle::default();
+                        }
+                    }
+                    continue;
+                };
                 // as tall as the booklet, never wider than its half of the screen
                 let wide = (tall * shape).min(widest);
                 (node.width, node.height) = (px(wide), px(tall));
