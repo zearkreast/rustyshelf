@@ -77,7 +77,7 @@ fn read_frame(pipe: &mut dyn Pipe) -> Option<Value> {
 
 enum Msg {
     Configure { enabled: bool, app_id: String },
-    Game { title: String, shelf: String, image: String, console: String },
+    Game { title: String, shelf: String, console: String },
     Clear,
 }
 
@@ -145,9 +145,9 @@ impl Worker {
                     self.connect();
                 }
             }
-            Msg::Game { title, shelf, image, console } if self.on => {
+            Msg::Game { title, shelf, console } if self.on => {
                 let start = crate::now_ms() / 1000;
-                self.want = Some(activity(&title, &shelf, &image, &console, start));
+                self.want = Some(activity(&title, &shelf, &console, start));
                 if self.pipe.is_some() {
                     self.flush();
                 } else {
@@ -171,32 +171,27 @@ fn client_id(given: &str) -> String {
 
 /// Where Discord fetches the pictures from: RustyShelf's repository.
 const RAW: &str = "https://raw.githubusercontent.com/zearkreast/rustyshelf/rustyshelf/crates/rustyshelf/assets";
-/// RustyShelf's icon: the picture when there's nothing else, and the small one beside a console's badge.
+/// RustyShelf's icon, the large picture.
 const ICON: &str = "https://raw.githubusercontent.com/zearkreast/rustyshelf/rustyshelf/crates/rustyshelf/assets/app-icon.png";
 /// The consoles with a badge in assets/discord (scripts/discord-badges.py draws them from data/looks.json).
 const BADGES: &[&str] = &[
     "gc", "wii", "wiiu", "sw", "sw2", "ps4", "ps5", "ps3", "ps2", "x360", "xboxone", "psp", "n3ds", "pc", "custom", "ports", "xsx", "xone", "nes", "fds", "snes", "n64", "gb", "gbc", "gba", "nds", "psx",
     "dreamcast", "saturn", "megadrive", "mastersystem", "gamegear", "pcengine", "neogeo", "arcade", "segacd", "sega32x", "atari2600", "atarilynx", "wonderswan", "dos", "ngp", "ngpc", "gamecom", "psvita", "xbox",
 ];
-/// The page the button under the game opens.
-const HOME: &str = "https://github.com/zearkreast/rustyshelf";
 
 fn badge(console: &str) -> Option<String> {
     BADGES.contains(&console).then(|| format!("{RAW}/discord/{console}.png"))
 }
 
-/// What Discord shows: the game's title (also on the line under your name in the member list), the console or store
-/// it's from, the time it began, its cover (`image`, an https address) with the console's badge beside it, else the
-/// console's badge with RustyShelf's icon, and a button to RustyShelf's page.
-fn activity(title: &str, shelf: &str, image: &str, console: &str, start: u64) -> Value {
+/// What Discord shows: RustyShelf's icon with the console's badge on its corner, and beside it the game's title (also
+/// on the line under your name in the member list), where it runs (`shelf`: the console and its emulator, or the
+/// store) and the time it began.
+fn activity(title: &str, shelf: &str, console: &str, start: u64) -> Value {
     let title = if title.is_empty() { "a game" } else { js::slice(title, 120) };
     let shelf = if shelf.is_empty() { "RustyShelf" } else { js::slice(shelf, 120) };
-    let good = image.starts_with("https://") && !image.contains(char::is_whitespace) && image.encode_utf16().count() <= 256;
-    let assets = match (good, badge(console)) {
-        (true, Some(b)) => json!({ "large_image": image, "large_text": title, "small_image": b, "small_text": shelf }),
-        (true, None) => json!({ "large_image": image, "large_text": title, "small_image": ICON, "small_text": "RustyShelf" }),
-        (false, Some(b)) => json!({ "large_image": b, "large_text": shelf, "small_image": ICON, "small_text": "RustyShelf" }),
-        (false, None) => json!({ "large_image": ICON, "large_text": "RustyShelf" }),
+    let assets = match badge(console) {
+        Some(b) => json!({ "large_image": ICON, "large_text": "RustyShelf", "small_image": b, "small_text": shelf }),
+        None => json!({ "large_image": ICON, "large_text": "RustyShelf" }),
     };
     json!({
         "type": 0,
@@ -205,7 +200,6 @@ fn activity(title: &str, shelf: &str, image: &str, console: &str, start: u64) ->
         "state": shelf,
         "timestamps": { "start": start },
         "assets": assets,
-        "buttons": [{ "label": "Get RustyShelf", "url": HOME }],
         "instance": false,
     })
 }
@@ -246,10 +240,10 @@ impl Presence {
         let _ = self.0.send(Msg::Configure { enabled, app_id: app_id.to_string() });
     }
 
-    /// A game started: "Playing <title>" with the shelf's name, the time it began, and `console`'s badge (a look's id
-    /// from data/looks.json: "ps2", "pc").
-    pub fn set_game(&self, title: &str, shelf: &str, image: Option<&str>, console: &str) {
-        let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), image: image.unwrap_or("").to_string(), console: console.to_string() });
+    /// A game started: "Playing <title>" with where it runs, the time it began, and `console`'s badge (a look's id from
+    /// data/looks.json: "ps2", "pc").
+    pub fn set_game(&self, title: &str, shelf: &str, console: &str) {
+        let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), console: console.to_string() });
     }
 
     /// The game closed: nothing shown.
@@ -283,15 +277,12 @@ mod tests {
     }
 
     #[test]
-    fn a_cover_with_its_console_s_badge_else_the_badge() {
-        let a = activity("Okami", "PlayStation 2", "https://images.example/okami.png", "ps2", 1);
-        assert_eq!((a["details"].as_str(), a["state"].as_str(), a["status_display_type"].as_u64()), (Some("Okami"), Some("PlayStation 2"), Some(2)));
-        assert_eq!(a["assets"]["small_image"].as_str(), Some(format!("{RAW}/discord/ps2.png").as_str()));
-        let bare = activity("Okami", "PlayStation 2", "", "ps2", 1);
-        assert_eq!((bare["assets"]["large_image"].as_str(), bare["assets"]["small_image"].as_str()), (Some(format!("{RAW}/discord/ps2.png").as_str()), Some(ICON)));
-        let unknown = activity("Okami", "", "", "nope", 1);
-        assert_eq!((unknown["assets"]["large_image"].as_str(), unknown["state"].as_str()), (Some(ICON), Some("RustyShelf")));
-        assert_eq!(a["buttons"][0]["url"], HOME);
+    fn rustyshelf_s_icon_with_the_console_s_badge() {
+        let a = activity("Okami", "PlayStation 2 · PCSX2", "ps2", 1);
+        assert_eq!((a["details"].as_str(), a["state"].as_str(), a["status_display_type"].as_u64()), (Some("Okami"), Some("PlayStation 2 · PCSX2"), Some(2)));
+        assert_eq!((a["assets"]["large_image"].as_str(), a["assets"]["small_image"].as_str()), (Some(ICON), Some(format!("{RAW}/discord/ps2.png").as_str())));
+        let unknown = activity("Okami", "", "nope", 1);
+        assert_eq!((unknown["assets"]["large_image"].as_str(), unknown["assets"]["small_image"].as_str(), unknown["state"].as_str()), (Some(ICON), None, Some("RustyShelf")));
     }
 
     #[test]
@@ -310,9 +301,9 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let p = Presence::at(vec![tmp.path().join("nothing").to_string_lossy().into_owned(), path.to_string_lossy().into_owned()]);
         // off: nothing is said
-        p.set_game("Zeta Run", "GameCube", None, "gc");
+        p.set_game("Zeta Run", "GameCube", "gc");
         p.configure(true, "id 12345");
-        p.set_game("Zeta Run", "GameCube", Some("https://images.example/zeta.png"), "gc");
+        p.set_game("Zeta Run", "GameCube · Dolphin", "gc");
         p.clear();
         let (mut s, _) = listener.accept().unwrap();
         let hello = read_frame(&mut s).unwrap();
@@ -322,9 +313,8 @@ mod tests {
         assert_eq!(set["cmd"], "SET_ACTIVITY");
         assert_eq!(set["args"]["pid"], std::process::id());
         let a = &set["args"]["activity"];
-        assert_eq!((a["details"].as_str(), a["state"].as_str(), a["instance"].as_bool()), (Some("Zeta Run"), Some("GameCube"), Some(false)));
-        assert_eq!(a["assets"]["large_image"].as_str(), Some("https://images.example/zeta.png"));
-        assert_eq!(a["assets"]["small_image"].as_str(), Some(format!("{RAW}/discord/gc.png").as_str()));
+        assert_eq!((a["details"].as_str(), a["state"].as_str(), a["instance"].as_bool()), (Some("Zeta Run"), Some("GameCube · Dolphin"), Some(false)));
+        assert_eq!((a["assets"]["large_image"].as_str(), a["assets"]["small_image"].as_str()), (Some(ICON), Some(format!("{RAW}/discord/gc.png").as_str())));
         assert!(a["timestamps"]["start"].as_u64().unwrap() > 1_700_000_000);
         s.write_all(&frame(FRAME, &json!({ "evt": null }))).unwrap();
         let cleared = read_frame(&mut s).unwrap();
