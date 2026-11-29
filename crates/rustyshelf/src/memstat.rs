@@ -20,7 +20,19 @@ static LIVE: AtomicUsize = AtomicUsize::new(0);
 static SMALL: AtomicUsize = AtomicUsize::new(0);
 const LARGE: usize = 1 << 20;
 
+/// live allocations by size: 8-byte steps up to 1 KB, then powers of two
+static BY_SIZE: [std::sync::atomic::AtomicI64; 192] = [const { std::sync::atomic::AtomicI64::new(0) }; 192];
+
+fn bucket(size: usize) -> usize {
+    if size <= 1024 { size.div_ceil(8) } else { 129 + (usize::BITS - 1 - size.leading_zeros()) as usize }.min(191)
+}
+
+fn bucket_name(i: usize) -> String {
+    if i <= 128 { format!("{}-{} B", (i * 8).saturating_sub(7), i * 8) } else { format!("{}-{} KB", (1usize << (i - 129)) / 1024, (1usize << (i - 128)) / 1024) }
+}
+
 fn took(size: usize) {
+    BY_SIZE[bucket(size)].fetch_add(1, Ordering::Relaxed);
     LIVE.fetch_add(size, Ordering::Relaxed);
     if size < LARGE {
         SMALL.fetch_add(size, Ordering::Relaxed);
@@ -28,6 +40,7 @@ fn took(size: usize) {
 }
 
 fn gave(size: usize) {
+    BY_SIZE[bucket(size)].fetch_sub(1, Ordering::Relaxed);
     LIVE.fetch_sub(size, Ordering::Relaxed);
     if size < LARGE {
         SMALL.fetch_sub(size, Ordering::Relaxed);
@@ -221,6 +234,7 @@ fn gpu_bytes(img: &Image) -> u64 {
 fn report(
     time: Res<Time<Real>>,
     mut last: Local<f32>,
+    mut counted: Local<Vec<i64>>,
     images: Res<Assets<Image>>,
     meshes: Res<Assets<Mesh>>,
     materials: Res<Assets<StandardMaterial>>,
@@ -294,6 +308,15 @@ fn report(
     kept.sort_by(|a, b| b.0.cmp(&a.0));
     let kept: Vec<String> = kept.iter().filter(|p| p.0.abs() >= 256 * 1024).map(|(g, p)| format!("{:+.1} {p}", *g as f64 / MB)).collect();
     info!("memory:   since the start (MB): {}", kept.join(" | "));
+    // the sizes whose live allocations grew most since the last report: a leak's size gives away what it is
+    let counts: Vec<i64> = BY_SIZE.iter().map(|c| c.load(Ordering::Relaxed)).collect();
+    if counted.len() == counts.len() {
+        let mut grew: Vec<(usize, i64)> = counts.iter().zip(counted.iter()).enumerate().map(|(i, (n, was))| (i, n - was)).filter(|g| g.1 > 0).collect();
+        grew.sort_by_key(|g| -g.1 * if g.0 <= 128 { g.0 as i64 * 8 } else { 1 << (g.0 - 129) });
+        let grew: Vec<String> = grew.iter().take(10).map(|(i, n)| format!("{n} more of {}", bucket_name(*i))).collect();
+        info!("memory:   live allocations that grew in the last 10 s: {}", grew.join(" | "));
+    }
+    *counted = counts;
     for (what, count, bytes) in sizes.iter().take(12) {
         info!("memory:   {count} x {what}: {:.1} MB", *bytes as f64 / MB);
     }
