@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use bevy::render::{ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::FontAtlasSet;
+use bevy::ui::UiSystems;
 
 /// The system allocator, counting the bytes it has handed out and not had back.
 pub struct Counting;
@@ -89,13 +91,39 @@ pub fn plugin(app: &mut App) {
                     probe::<22>.after(home::draw),
                 ),
             )
-            .add_systems(Last, probe::<23>.after(crate::settings_on_disk));
+            .add_systems(Last, probe::<23>.after(crate::settings_on_disk))
+            .add_systems(
+                PostUpdate,
+                (
+                    probe::<24>.before(UiSystems::Prepare),
+                    probe::<25>.after(UiSystems::Prepare).before(UiSystems::Propagate),
+                    probe::<26>.after(UiSystems::Propagate).before(UiSystems::Content),
+                    probe::<27>.after(UiSystems::Content).before(UiSystems::Layout),
+                    probe::<28>.after(UiSystems::Layout).before(UiSystems::PostLayout),
+                    probe::<29>.after(UiSystems::PostLayout).before(UiSystems::Stack),
+                    probe::<30>.after(UiSystems::Stack),
+                ),
+            );
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.add_systems(ExtractSchedule, probe::<31>).add_systems(
+                Render,
+                (
+                    probe::<32>.before(RenderSystems::PrepareAssets),
+                    probe::<33>.after(RenderSystems::PrepareAssets).before(RenderSystems::Queue),
+                    probe::<34>.after(RenderSystems::Queue).before(RenderSystems::Prepare),
+                    probe::<35>.after(RenderSystems::Prepare).before(RenderSystems::Render),
+                    probe::<36>.after(RenderSystems::Render).before(RenderSystems::Cleanup),
+                    probe::<37>.after(RenderSystems::Cleanup),
+                ),
+            );
+        }
     }
 }
 
-/// what ran between a probe and the one before it, by the later probe's number
-const PARTS: [&str; 24] = [
-    "between frames (Last to First: the render world, run in the frame while the report is on)",
+/// what ran between a probe and the one before it, by the later probe's number; they run 0 to 22, 24 to 30, 23, 31
+/// to 37
+const PARTS: [&str; 38] = [
+    "after the render world's cleanup, to First (presenting, window events)",
     "First",
     "PreUpdate; appicon, background, rumble, place, apply_scale, follow_accent",
     "loading poll_library, take_reshown",
@@ -118,11 +146,27 @@ const PARTS: [&str; 24] = [
     "shelf arrange, open_case",
     "shelf customs, backdrop, moving",
     "cheevos, hud, settings draw and motion, panels, boot, home draw",
-    "PostUpdate (UI layout, text) and Last",
+    "PostUpdate after the UI's Stack, and Last",
+    "the rest of Update, PostUpdate before the UI",
+    "UI Prepare",
+    "UI Propagate",
+    "UI Content (text)",
+    "UI Layout",
+    "UI PostLayout (and the app's measures)",
+    "UI Stack",
+    "Last to the extract (extract schedule)",
+    "extract to PrepareAssets (extract commands)",
+    "PrepareAssets (uploads)",
+    "Queue, PhaseSort",
+    "Prepare (buffers, bind groups)",
+    "Render (the render graph)",
+    "Cleanup",
 ];
 
 static AT: AtomicUsize = AtomicUsize::new(0);
-static GREW: [std::sync::atomic::AtomicI64; 24] = [const { std::sync::atomic::AtomicI64::new(0) }; 24];
+static GREW: [std::sync::atomic::AtomicI64; 38] = [const { std::sync::atomic::AtomicI64::new(0) }; 38];
+/// the same since the start, never set back: a part that keeps what it takes stands out here
+static ALL: [std::sync::atomic::AtomicI64; 38] = [const { std::sync::atomic::AtomicI64::new(0) }; 38];
 
 /// Adds the heap's growth since the probe before to part N. Other threads allocate meanwhile too, so a part's
 /// figure is only telling when it stands out over many frames.
@@ -130,6 +174,7 @@ fn probe<const N: usize>() {
     let now = LIVE.load(Ordering::Relaxed);
     let before = AT.swap(now, Ordering::Relaxed);
     GREW[N].fetch_add(now as i64 - before as i64, Ordering::Relaxed);
+    ALL[N].fetch_add(now as i64 - before as i64, Ordering::Relaxed);
 }
 
 const MB: f64 = 1024.0 * 1024.0;
@@ -214,6 +259,10 @@ fn report(
     for (grew, part) in parts.iter().filter(|p| p.0.abs() >= 64 * 1024) {
         info!("memory:   heap {:+.2} MB in the last 10 s: {part}", *grew as f64 / MB);
     }
+    let mut kept: Vec<(i64, &str)> = ALL.iter().zip(PARTS).map(|(g, p)| (g.load(Ordering::Relaxed), p)).collect();
+    kept.sort_by(|a, b| b.0.cmp(&a.0));
+    let kept: Vec<String> = kept.iter().filter(|p| p.0.abs() >= 256 * 1024).map(|(g, p)| format!("{:+.1} {p}", *g as f64 / MB)).collect();
+    info!("memory:   since the start (MB): {}", kept.join(" | "));
     for (what, count, bytes) in sizes.iter().take(12) {
         info!("memory:   {count} x {what}: {:.1} MB", *bytes as f64 / MB);
     }
