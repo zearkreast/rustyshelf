@@ -47,11 +47,83 @@ fn gave(size: usize) {
     }
 }
 
+// Where the live allocations of the sizes being watched were made: which thread, in which part of the frame. A table
+// of fixed size (nothing in it allocates), filled only while the report is on.
+const WATCH: std::ops::Range<usize> = (128 << 10)..(256 << 10);
+const SLOTS: usize = 1 << 14;
+static TRACKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PART: AtomicUsize = AtomicUsize::new(0);
+static PTRS: [AtomicUsize; SLOTS] = [const { AtomicUsize::new(0) }; SLOTS];
+/// part | thread << 8 | size << 20
+static INFO: [std::sync::atomic::AtomicU64; SLOTS] = [const { std::sync::atomic::AtomicU64::new(0) }; SLOTS];
+static NEXT_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+static NAMES: std::sync::Mutex<[[u8; 40]; 256]> = std::sync::Mutex::new([[0; 40]; 256]);
+const GONE: usize = 1;
+
+thread_local! {
+    static THREAD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn thread_id() -> u32 {
+    THREAD
+        .try_with(|t| {
+            if t.get() == 0 {
+                let id = NEXT_THREAD.fetch_add(1, Ordering::Relaxed).min(255);
+                t.set(id);
+                let current = std::thread::current();
+                let name = current.name().unwrap_or("(unnamed)").as_bytes();
+                if let Ok(mut names) = NAMES.lock() {
+                    let n = name.len().min(40);
+                    names[id as usize][..n].copy_from_slice(&name[..n]);
+                }
+            }
+            t.get()
+        })
+        .unwrap_or(0)
+}
+
+fn watch(p: *mut u8, size: usize) {
+    if !TRACKING.load(Ordering::Relaxed) || !WATCH.contains(&size) || INSIDE.try_with(|i| i.replace(true)).unwrap_or(true) {
+        return;
+    }
+    let info = PART.load(Ordering::Relaxed) as u64 | (u64::from(thread_id()) << 8) | ((size as u64) << 20);
+    let start = (p as usize >> 4) % SLOTS;
+    for k in 0..SLOTS {
+        let i = (start + k) % SLOTS;
+        let was = PTRS[i].load(Ordering::Relaxed);
+        if (was == 0 || was == GONE) && PTRS[i].compare_exchange(was, p as usize, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+            INFO[i].store(info, Ordering::Relaxed);
+            break;
+        }
+    }
+    let _ = INSIDE.try_with(|i| i.set(false));
+}
+
+fn unwatch(p: *mut u8, size: usize) {
+    if !TRACKING.load(Ordering::Relaxed) || !WATCH.contains(&size) {
+        return;
+    }
+    let start = (p as usize >> 4) % SLOTS;
+    for k in 0..SLOTS {
+        let i = (start + k) % SLOTS;
+        let was = PTRS[i].load(Ordering::Relaxed);
+        if was == p as usize {
+            PTRS[i].store(GONE, Ordering::Relaxed);
+            return;
+        }
+        if was == 0 {
+            return;
+        }
+    }
+}
+
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let p = unsafe { System.alloc(layout) };
         if !p.is_null() {
             took(layout.size());
+            watch(p, layout.size());
         }
         p
     }
@@ -60,20 +132,26 @@ unsafe impl GlobalAlloc for Counting {
         let p = unsafe { System.alloc_zeroed(layout) };
         if !p.is_null() {
             took(layout.size());
+            watch(p, layout.size());
         }
         p
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unwatch(ptr, layout.size());
         unsafe { System.dealloc(ptr, layout) };
         gave(layout.size());
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        unwatch(ptr, layout.size());
         let p = unsafe { System.realloc(ptr, layout, new_size) };
-        if !p.is_null() {
+        if p.is_null() {
+            watch(ptr, layout.size());
+        } else {
             took(new_size);
             gave(layout.size());
+            watch(p, new_size);
         }
         p
     }
@@ -93,6 +171,7 @@ pub fn wanted() -> bool {
 
 pub fn plugin(app: &mut App) {
     if wanted() {
+        TRACKING.store(true, Ordering::Relaxed);
         use crate::{appicon, background, card, cheevos, coverpick, home, idle, loading, music, phone, place, play, reader, romm, rumble, settings, shelf, sound, style, tour, wiimote};
         app.add_systems(Last, report.after(probe::<23>))
             .add_systems(First, probe::<0>)
@@ -208,6 +287,7 @@ static ALL: [std::sync::atomic::AtomicI64; 38] = [const { std::sync::atomic::Ato
 /// Adds the heap's growth since the probe before to part N. Other threads allocate meanwhile too, so a part's
 /// figure is only telling when it stands out over many frames.
 fn probe<const N: usize>() {
+    PART.store(N, Ordering::Relaxed);
     let now = SMALL.load(Ordering::Relaxed);
     let before = AT.swap(now, Ordering::Relaxed);
     GREW[N].fetch_add(now as i64 - before as i64, Ordering::Relaxed);
@@ -317,6 +397,28 @@ fn report(
         info!("memory:   live allocations that grew in the last 10 s: {}", grew.join(" | "));
     }
     *counted = counts;
+    // the watched sizes' live allocations by where they were made
+    let mut wheres: Vec<((u64, u64), usize, u64)> = Vec::new();
+    for i in 0..SLOTS {
+        let p = PTRS[i].load(Ordering::Relaxed);
+        if p > GONE {
+            let info = INFO[i].load(Ordering::Relaxed);
+            let key = (info & 0xff, (info >> 8) & 0xfff);
+            match wheres.iter_mut().find(|w| w.0 == key) {
+                Some(w) => {
+                    w.1 += 1;
+                    w.2 += info >> 20;
+                }
+                None => wheres.push((key, 1, info >> 20)),
+            }
+        }
+    }
+    wheres.sort_by(|a, b| b.1.cmp(&a.1));
+    let names = NAMES.lock().map(|n| *n).unwrap_or([[0; 40]; 256]);
+    for ((part, thread), n, bytes) in wheres.iter().take(8) {
+        let name = String::from_utf8_lossy(&names[(*thread as usize).min(255)]).trim_end_matches(char::from(0)).to_string();
+        info!("memory:   {n} live of 128-256 KB ({:.1} MB, {} B each on average) made on thread {thread} \"{name}\" during {}", *bytes as f64 / MB, bytes / *n as u64, PARTS[(*part as usize).min(PARTS.len() - 1)]);
+    }
     for (what, count, bytes) in sizes.iter().take(12) {
         info!("memory:   {count} x {what}: {:.1} MB", *bytes as f64 / MB);
     }
