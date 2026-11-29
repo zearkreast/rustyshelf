@@ -26,43 +26,26 @@ SIZE = 512
 # the shelves that aren't a console's
 SKIP = {"home", "all", "media"}
 # spine names too long for a circle
-SHORT = {"psx": "PS1", "dreamcast": "DC", "psvita": "VITA", "gamecom": "COM"}
-# each console's logo: a file on Wikimedia Commons (NES, Famicom Disk System, Game Boy Advance, Mega Drive and Neo Geo
-# are lettered: their logos come out as blots or too small in white)
+SHORT = {"psx": "PS1", "dreamcast": "DC", "psvita": "VITA", "gamecom": "COM", "megadrive": "MD", "neogeo": "NEO", "saturn": "SAT", "segacd": "SCD",
+         "xboxone": "XB1", "xone": "XB1", "arcade": "ARC"}
+# each console's logo: a file on Wikimedia Commons. Only logos that still read in Discord's small corner circle (about
+# 24 pixels): a wide wordmark comes out as a smudge there, so those consoles are lettered
 LOGOS = {
     "gc": "Nintendo GameCube symbol logo.svg",
     "wii": "Wii.svg",
     "wiiu": "WiiU.svg",
     "sw": "Nintendo Switch Logo.svg",
     "sw2": "Nintendo Switch 2 logo.svg",
-    "n3ds": "Nintendo 3DS logo.svg",
-    "snes": "Super Nintendo Entertainment System logo.svg",
-    "n64": "Nintendo 64 wordmark.svg",
     "gbc": "Game Boy Color logo.svg",
-    "nds": "Nintendo DS Logo.svg",
-    "ps2": "PlayStation 2 logo.svg",
     "ps3": "PlayStation 3 logo (2009).svg",
     "ps4": "PlayStation 4 - Logo.svg",
     "ps5": "PlayStation 5 logo and wordmark.svg",
-    "psp": "PSP Logo.svg",
-    "psvita": "PlayStation Vita logo.svg",
     "xbox": "Xbox 2001 (White).svg",
-    "x360": "Xbox 360 logo.svg",
-    "xboxone": "Xbox One logo wordmark.svg",
-    "xone": "Xbox One logo wordmark.svg",
     "xsx": "Xbox Series X logo.svg",
     "dreamcast": "Dreamcast logo.svg",
-    "saturn": "SEGA Saturn logo.png",
-    "mastersystem": "Master System Logo.svg",
     "gamegear": "Game gear us-jp logo.svg",
-    "segacd": "Sega CD Logo.svg",
     "sega32x": "Sega 32X logo.svg",
-    "pcengine": "PC engine logo red.svg",
-    "atari2600": "Logo Atari 2600.svg",
-    "atarilynx": "Atari Lynx logo.svg",
     "wonderswan": "WonderSwan logo.svg",
-    "ngp": "Neo Geo Pocket logo.svg",
-    "ngpc": "Neo Geo Pocket Color logo.svg",
     "dos": "MS-DOS logo black.svg",
 }
 FREE = ("public domain", "cc0")
