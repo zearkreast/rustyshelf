@@ -2585,13 +2585,21 @@ impl Settings {
                             "Show what I'm playing on Discord",
                             &["ui", "discordPresence"],
                             false,
-                            "While a game runs, your Discord profile shows it under RustyShelf: its cover (or RustyShelf's icon) with its console's logo, the emulator and the time played. Discord has to be open on this computer.",
+                            "Your Discord profile shows the shelf you're looking through, and while a game runs, the game under RustyShelf: its cover (or RustyShelf's icon) with its console's logo, the emulator and the time played. Discord has to be open on this computer.",
                         ),
-                        self.typed(
+                        {
+                            // RustyShelf's own id, or nothing typed: the one built in
+                            let mut row = self.typed(
                             "Discord application ID",
                             &["ui", "discordAppId"],
                             "Empty: shown as RustyShelf. To show your own Discord application's name instead, its number from discord.com/developers (General Information). Nothing is sent anywhere else: RustyShelf only talks to the Discord app on this computer.",
-                        ),
+                        );
+                            let typed = self.text(&["ui", "discordAppId"]);
+                            if typed.trim().is_empty() || typed.trim() == rustyshelf_core::presence::APP_ID {
+                                row.value = "Built in".into();
+                            }
+                            row
+                        },
                 ]);
                 Page { title: "Display".into(), lead: String::new(), rows }
             }

@@ -78,6 +78,8 @@ fn read_frame(pipe: &mut dyn Pipe) -> Option<Value> {
 enum Msg {
     Configure { enabled: bool, app_id: String },
     Game { title: String, shelf: String, cover: String, console: String },
+    /// the shelf being looked through, while no game runs
+    Browse { shelf: String, console: String },
     Clear,
 }
 
@@ -90,6 +92,12 @@ struct Worker {
     pipe: Option<Box<dyn Pipe>>,
     /// what Discord should show; None: nothing
     want: Option<Value>,
+    /// what it shows while no game runs: the shelf being looked through
+    browsing: Option<Value>,
+    /// a game is running
+    playing: bool,
+    /// when RustyShelf started, the time shown while browsing
+    opened: u64,
     retries: u32,
     retry: Option<Duration>,
 }
@@ -138,6 +146,16 @@ impl Worker {
         if ok { cover } else { String::new() }
     }
 
+    /// Has Discord show `want`, connecting first when it isn't yet.
+    fn show(&mut self, want: Option<Value>) {
+        self.want = want;
+        if self.pipe.is_some() {
+            self.flush();
+        } else if self.want.is_some() {
+            self.connect();
+        }
+    }
+
     fn take(&mut self, msg: Msg) {
         match msg {
             Msg::Configure { enabled, app_id } => {
@@ -151,25 +169,32 @@ impl Worker {
                     self.retry = None;
                     self.pipe = None;
                     self.want = None;
-                } else if self.want.is_some() {
-                    self.connect();
+                } else {
+                    if self.want.is_none() && !self.playing {
+                        self.want = self.browsing.clone();
+                    }
+                    if self.want.is_some() {
+                        self.connect();
+                    }
                 }
             }
             Msg::Game { title, shelf, cover, console } if self.on => {
                 let start = crate::now_ms() / 1000;
                 let cover = if cover.is_empty() { cover } else { self.reachable(cover) };
-                self.want = Some(activity(&title, &shelf, &cover, &console, start));
-                if self.pipe.is_some() {
-                    self.flush();
-                } else {
-                    self.connect();
+                self.playing = true;
+                self.show(Some(activity(&title, &shelf, &cover, &console, start)));
+            }
+            Msg::Browse { shelf, console } => {
+                self.browsing = Some(browsing(&shelf, &console, self.opened));
+                if self.on && !self.playing {
+                    self.show(self.browsing.clone());
                 }
             }
             Msg::Clear if self.on => {
-                self.want = None;
-                self.flush();
+                self.playing = false;
+                self.show(self.browsing.clone());
             }
-            Msg::Game { .. } | Msg::Clear => {}
+            Msg::Game { .. } | Msg::Clear => self.playing = false,
         }
     }
 }
@@ -217,6 +242,17 @@ fn activity(title: &str, shelf: &str, cover: &str, console: &str, start: u64) ->
     })
 }
 
+/// What Discord shows while no game runs: RustyShelf's icon with the shelf's badge, "Browsing the shelf", the shelf,
+/// and how long RustyShelf has been open. The member list says RustyShelf.
+fn browsing(shelf: &str, console: &str, opened: u64) -> Value {
+    let shelf = if shelf.is_empty() { "RustyShelf" } else { js::slice(shelf, 120) };
+    let assets = match badge(console) {
+        Some(b) => json!({ "large_image": ICON, "large_text": "RustyShelf", "small_image": b, "small_text": shelf }),
+        None => json!({ "large_image": ICON, "large_text": "RustyShelf" }),
+    };
+    json!({ "type": 0, "status_display_type": 0, "details": "Browsing the shelf", "state": shelf, "timestamps": { "start": opened }, "assets": assets, "instance": false })
+}
+
 /// What's shown on Discord, kept on a thread of its own: the socket never makes a frame wait.
 pub struct Presence(Sender<Msg>);
 
@@ -229,7 +265,7 @@ impl Presence {
     pub fn at(paths: Vec<String>) -> Presence {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let mut w = Worker { paths, covers: std::collections::HashMap::new(), on: false, id: String::new(), pipe: None, want: None, retries: 0, retry: None };
+            let mut w = Worker { paths, covers: std::collections::HashMap::new(), browsing: None, playing: false, opened: crate::now_ms() / 1000, on: false, id: String::new(), pipe: None, want: None, retries: 0, retry: None };
             loop {
                 let msg = match w.retry {
                     Some(wait) => rx.recv_timeout(wait),
@@ -259,7 +295,13 @@ impl Presence {
         let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), cover: cover.unwrap_or("").to_string(), console: console.to_string() });
     }
 
-    /// The game closed: nothing shown.
+    /// The shelf being looked through while no game runs (its name, and its look's id for the badge); shown until a
+    /// game starts, and again once it ends.
+    pub fn browse(&self, shelf: &str, console: &str) {
+        let _ = self.0.send(Msg::Browse { shelf: shelf.to_string(), console: console.to_string() });
+    }
+
+    /// The game closed: the shelf being looked through again, or nothing.
     pub fn clear(&self) {
         let _ = self.0.send(Msg::Clear);
     }
@@ -299,6 +341,14 @@ mod tests {
         assert_eq!(activity("Okami", "", "C:/covers/okami.png", "ps2", 1)["assets"]["large_image"].as_str(), Some(ICON), "only an internet address");
         let unknown = activity("Okami", "", "", "nope", 1);
         assert_eq!((unknown["assets"]["large_image"].as_str(), unknown["assets"]["small_image"].as_str(), unknown["state"].as_str()), (Some(ICON), None, Some("RustyShelf")));
+    }
+
+    #[test]
+    fn browsing_says_the_shelf_and_rustyshelf() {
+        let b = browsing("PlayStation 2", "ps2", 1_800_000_000);
+        assert_eq!((b["details"].as_str(), b["state"].as_str(), b["status_display_type"].as_u64()), (Some("Browsing the shelf"), Some("PlayStation 2"), Some(0)));
+        assert_eq!((b["assets"]["large_image"].as_str(), b["timestamps"]["start"].as_u64()), (Some(ICON), Some(1_800_000_000)));
+        assert_eq!(browsing("Home", "home", 1)["assets"]["small_image"], Value::Null);
     }
 
     #[test]

@@ -813,6 +813,9 @@ pub fn pick_build(mut playing: ResMut<Playing>, mut card: ResMut<crate::card::Ca
     }
 }
 
+/// seconds a shelf stays chosen before Discord is told it's the one being looked through
+const LOOKING: f32 = 3.0;
+
 /// The shelf takes input again once the emulator has closed, or if it didn't start.
 pub fn watch_game(
     mut playing: ResMut<Playing>,
@@ -824,10 +827,25 @@ pub fn watch_game(
     mut sounds: ResMut<crate::sound::Sounds>,
     mut again: ResMut<crate::loading::Reshow>,
     time: Res<Time>,
+    (lib, cursor): (Res<LibraryRes>, Res<Cursor>),
+    mut looking: Local<(String, f32, String)>,
 ) {
     if std::mem::take(&mut settings.discord_changed) {
         let (on, id) = settings.discord();
         discord.0.configure(on, &id);
+    }
+    // the shelf being looked through, told to Discord once it has stayed put a few seconds (Discord takes only a
+    // few changes a minute)
+    if let (LibraryState::Ready(l), None) = (&lib.0, &playing.title) {
+        if let Some(shelf) = l.shelves.get(cursor.shelf) {
+            let now = time.elapsed_secs();
+            if looking.0 != shelf.id {
+                (looking.0, looking.1) = (shelf.id.clone(), now);
+            } else if now - looking.1 >= LOOKING && looking.2 != shelf.id {
+                looking.2 = shelf.id.clone();
+                discord.0.browse(&shelf.name, &shelf.id);
+            }
+        }
     }
     if std::mem::take(&mut playing.tell) {
         if let Some((title, shelf, cover, console)) = &playing.shown {
