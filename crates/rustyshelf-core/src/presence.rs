@@ -1,8 +1,8 @@
 // Ported from RustyShelf's main/presence.js.
 //! Discord Rich Presence: while a game runs, Discord shows "Playing <title>" with the shelf's name, and clears it
-//! when the game closes. Talks to Discord's own app over its local socket; nothing is sent anywhere else. Needs a
-//! Discord application id (Settings); off unless it's switched on and an id is set. If Discord isn't running it says
-//! nothing and tries again later.
+//! when the game closes. Talks to Discord's own app over its local socket; nothing is sent anywhere else. Shown under
+//! RustyShelf's own Discord application unless Settings gives another id; off unless it's switched on. If Discord
+//! isn't running it says nothing and tries again later.
 
 use std::io::{Read, Write};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -11,6 +11,10 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::js;
+
+/// RustyShelf's Discord application: its name and icon are what Discord shows above the game. An application id is
+/// public, not a secret; Settings → Playing can give another.
+pub const APP_ID: &str = "1504146858996535486";
 
 const HANDSHAKE: i32 = 0;
 const FRAME: i32 = 1;
@@ -73,7 +77,7 @@ fn read_frame(pipe: &mut dyn Pipe) -> Option<Value> {
 
 enum Msg {
     Configure { enabled: bool, app_id: String },
-    Game { title: String, shelf: String, image: String },
+    Game { title: String, shelf: String, image: String, console: String },
     Clear,
 }
 
@@ -127,7 +131,7 @@ impl Worker {
     fn take(&mut self, msg: Msg) {
         match msg {
             Msg::Configure { enabled, app_id } => {
-                let id: String = app_id.chars().filter(char::is_ascii_digit).take(25).collect();
+                let id = client_id(&app_id);
                 if id != self.id {
                     self.pipe = None;
                 }
@@ -141,9 +145,9 @@ impl Worker {
                     self.connect();
                 }
             }
-            Msg::Game { title, shelf, image } if self.on => {
+            Msg::Game { title, shelf, image, console } if self.on => {
                 let start = crate::now_ms() / 1000;
-                self.want = Some(activity(&title, &shelf, &image, start));
+                self.want = Some(activity(&title, &shelf, &image, &console, start));
                 if self.pipe.is_some() {
                     self.flush();
                 } else {
@@ -159,21 +163,51 @@ impl Worker {
     }
 }
 
-/// RustyShelf's icon, where Discord can fetch it: the picture when there's no cover, and the small one beside a cover.
-const ICON: &str = "https://raw.githubusercontent.com/zearkreast/rustyshelf/rustyshelf/crates/rustyshelf/assets/app-icon.png";
+/// The application id to show under: the one given (its digits), else RustyShelf's.
+fn client_id(given: &str) -> String {
+    let id: String = given.chars().filter(char::is_ascii_digit).take(25).collect();
+    if id.is_empty() { APP_ID.to_string() } else { id }
+}
 
-/// What Discord shows: the game's title, the shelf (or store) it's from, the time it began, and `image` (an https
-/// address) its cover. Keep in sync with main/presence.js setGame.
-fn activity(title: &str, shelf: &str, image: &str, start: u64) -> Value {
+/// Where Discord fetches the pictures from: RustyShelf's repository.
+const RAW: &str = "https://raw.githubusercontent.com/zearkreast/rustyshelf/rustyshelf/crates/rustyshelf/assets";
+/// RustyShelf's icon: the picture when there's nothing else, and the small one beside a console's badge.
+const ICON: &str = "https://raw.githubusercontent.com/zearkreast/rustyshelf/rustyshelf/crates/rustyshelf/assets/app-icon.png";
+/// The consoles with a badge in assets/discord (scripts/discord-badges.py draws them from data/looks.json).
+const BADGES: &[&str] = &[
+    "gc", "wii", "wiiu", "sw", "sw2", "ps4", "ps5", "ps3", "ps2", "x360", "xboxone", "psp", "n3ds", "pc", "custom", "ports", "xsx", "xone", "nes", "fds", "snes", "n64", "gb", "gbc", "gba", "nds", "psx",
+    "dreamcast", "saturn", "megadrive", "mastersystem", "gamegear", "pcengine", "neogeo", "arcade", "segacd", "sega32x", "atari2600", "atarilynx", "wonderswan", "dos", "ngp", "ngpc", "gamecom", "psvita", "xbox",
+];
+/// The page the button under the game opens.
+const HOME: &str = "https://github.com/zearkreast/rustyshelf";
+
+fn badge(console: &str) -> Option<String> {
+    BADGES.contains(&console).then(|| format!("{RAW}/discord/{console}.png"))
+}
+
+/// What Discord shows: the game's title (also on the line under your name in the member list), the console or store
+/// it's from, the time it began, its cover (`image`, an https address) with the console's badge beside it, else the
+/// console's badge with RustyShelf's icon, and a button to RustyShelf's page.
+fn activity(title: &str, shelf: &str, image: &str, console: &str, start: u64) -> Value {
     let title = if title.is_empty() { "a game" } else { js::slice(title, 120) };
     let shelf = if shelf.is_empty() { "RustyShelf" } else { js::slice(shelf, 120) };
     let good = image.starts_with("https://") && !image.contains(char::is_whitespace) && image.encode_utf16().count() <= 256;
-    let assets = if good {
-        json!({ "large_image": image, "large_text": title, "small_image": ICON, "small_text": "RustyShelf" })
-    } else {
-        json!({ "large_image": ICON, "large_text": "RustyShelf" })
+    let assets = match (good, badge(console)) {
+        (true, Some(b)) => json!({ "large_image": image, "large_text": title, "small_image": b, "small_text": shelf }),
+        (true, None) => json!({ "large_image": image, "large_text": title, "small_image": ICON, "small_text": "RustyShelf" }),
+        (false, Some(b)) => json!({ "large_image": b, "large_text": shelf, "small_image": ICON, "small_text": "RustyShelf" }),
+        (false, None) => json!({ "large_image": ICON, "large_text": "RustyShelf" }),
     };
-    json!({ "type": 0, "details": title, "state": shelf, "timestamps": { "start": start }, "assets": assets, "instance": false })
+    json!({
+        "type": 0,
+        "status_display_type": 2,
+        "details": title,
+        "state": shelf,
+        "timestamps": { "start": start },
+        "assets": assets,
+        "buttons": [{ "label": "Get RustyShelf", "url": HOME }],
+        "instance": false,
+    })
 }
 
 /// What's shown on Discord, kept on a thread of its own: the socket never makes a frame wait.
@@ -212,9 +246,10 @@ impl Presence {
         let _ = self.0.send(Msg::Configure { enabled, app_id: app_id.to_string() });
     }
 
-    /// A game started: "Playing <title>" with the shelf's name and the time it began.
-    pub fn set_game(&self, title: &str, shelf: &str, image: Option<&str>) {
-        let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), image: image.unwrap_or("").to_string() });
+    /// A game started: "Playing <title>" with the shelf's name, the time it began, and `console`'s badge (a look's id
+    /// from data/looks.json: "ps2", "pc").
+    pub fn set_game(&self, title: &str, shelf: &str, image: Option<&str>, console: &str) {
+        let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), image: image.unwrap_or("").to_string(), console: console.to_string() });
     }
 
     /// The game closed: nothing shown.
@@ -240,6 +275,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rustyshelf_s_own_application_unless_another_is_given() {
+        assert_eq!(client_id(""), APP_ID);
+        assert_eq!(client_id("  "), APP_ID);
+        assert_eq!(client_id("id 12345"), "12345");
+    }
+
+    #[test]
+    fn a_cover_with_its_console_s_badge_else_the_badge() {
+        let a = activity("Okami", "PlayStation 2", "https://images.example/okami.png", "ps2", 1);
+        assert_eq!((a["details"].as_str(), a["state"].as_str(), a["status_display_type"].as_u64()), (Some("Okami"), Some("PlayStation 2"), Some(2)));
+        assert_eq!(a["assets"]["small_image"].as_str(), Some(format!("{RAW}/discord/ps2.png").as_str()));
+        let bare = activity("Okami", "PlayStation 2", "", "ps2", 1);
+        assert_eq!((bare["assets"]["large_image"].as_str(), bare["assets"]["small_image"].as_str()), (Some(format!("{RAW}/discord/ps2.png").as_str()), Some(ICON)));
+        let unknown = activity("Okami", "", "", "nope", 1);
+        assert_eq!((unknown["assets"]["large_image"].as_str(), unknown["state"].as_str()), (Some(ICON), Some("RustyShelf")));
+        assert_eq!(a["buttons"][0]["url"], HOME);
+    }
+
+    #[test]
+    fn every_badge_is_drawn() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../rustyshelf/assets/discord");
+        for b in BADGES {
+            assert!(dir.join(format!("{b}.png")).is_file(), "{b}.png");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn tells_discord_what_is_played() {
@@ -248,9 +310,9 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let p = Presence::at(vec![tmp.path().join("nothing").to_string_lossy().into_owned(), path.to_string_lossy().into_owned()]);
         // off: nothing is said
-        p.set_game("Zeta Run", "GameCube", None);
+        p.set_game("Zeta Run", "GameCube", None, "gc");
         p.configure(true, "id 12345");
-        p.set_game("Zeta Run", "GameCube", Some("https://images.example/zeta.png"));
+        p.set_game("Zeta Run", "GameCube", Some("https://images.example/zeta.png"), "gc");
         p.clear();
         let (mut s, _) = listener.accept().unwrap();
         let hello = read_frame(&mut s).unwrap();
@@ -261,7 +323,8 @@ mod tests {
         assert_eq!(set["args"]["pid"], std::process::id());
         let a = &set["args"]["activity"];
         assert_eq!((a["details"].as_str(), a["state"].as_str(), a["instance"].as_bool()), (Some("Zeta Run"), Some("GameCube"), Some(false)));
-        assert_eq!((a["assets"]["large_image"].as_str(), a["assets"]["small_image"].as_str()), (Some("https://images.example/zeta.png"), Some(ICON)));
+        assert_eq!(a["assets"]["large_image"].as_str(), Some("https://images.example/zeta.png"));
+        assert_eq!(a["assets"]["small_image"].as_str(), Some(format!("{RAW}/discord/gc.png").as_str()));
         assert!(a["timestamps"]["start"].as_u64().unwrap() > 1_700_000_000);
         s.write_all(&frame(FRAME, &json!({ "evt": null }))).unwrap();
         let cleared = read_frame(&mut s).unwrap();

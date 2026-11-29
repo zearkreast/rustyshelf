@@ -2585,12 +2585,12 @@ impl Settings {
                             "Show what I'm playing on Discord",
                             &["ui", "discordPresence"],
                             false,
-                            "While a game runs, your Discord profile says \"Playing <title>\". It needs a Discord application id (below): make one free at discord.com/developers, and paste its id.",
+                            "While a game runs, your Discord profile shows it with its cover and its console. Discord has to be open on this computer.",
                         ),
                         self.typed(
                             "Discord application ID",
                             &["ui", "discordAppId"],
-                            "The number from your Discord application's page (General Information). Nothing is sent anywhere else: RustyShelf only talks to the Discord app on this computer.",
+                            "Empty: shown as RustyShelf. To show your own Discord application's name instead, its number from discord.com/developers (General Information). Nothing is sent anywhere else: RustyShelf only talks to the Discord app on this computer.",
                         ),
                 ]);
                 Page { title: "Display".into(), lead: String::new(), rows }

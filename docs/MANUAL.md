@@ -215,7 +215,7 @@ complete yet.
   played is skipped. Opus files aren't played yet.
 - Reads the MIDI files in the Songs folder as songs for the Melody voice, as the Electron app does (the top line as
   the tune, the bass under it as the chords), with or without the built-in songs.
-- Shows what you're playing on Discord, when Settings → Playing has it on with your Discord application id.
+- Shows what you're playing on Discord, with its cover and its console's badge, when Settings → Playing has it on (Discord open on the same computer). It shows as RustyShelf; a Discord application id of your own shows its name instead.
 - On Linux, puts the installed Flatpak games (the Flatpak apps marked as games: recomps and ports from Flathub) on
   the PC shelf, started with the launcher Flatpak made for each; emulators and game launchers are left out, and
   Settings → PC → Flatpak games turns it off (from Spadfinn's fork).
