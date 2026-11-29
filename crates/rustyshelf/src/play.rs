@@ -77,8 +77,8 @@ pub struct Playing {
     /// started through RocketLauncher: closed through its emulator, and its log read when it ends
     rocket: Option<std::time::SystemTime>,
     /// a game as Discord is told of it: a console game's title from its file and its console's name; a PC game's
-    /// title and its shelf or store; and the look whose badge goes beside it
-    shown: Option<(String, String, String)>,
+    /// title and its shelf or store; the address its cover came from, and the look whose badge goes beside it
+    shown: Option<(String, String, Option<String>, String)>,
     /// `shown` is still to be told to Discord: a PC game once it's started, a store's game once it shows up
     tell: bool,
     /// a game Steam or a store started, watched until it ends
@@ -228,6 +228,11 @@ fn game_folder(pc: &rustyshelf_core::pcgames::PcGame) -> Option<String> {
     let parts: Vec<String> = dir.split(['\\', '/']).filter(|p| !p.is_empty()).map(str::to_lowercase).collect();
     let shared = parts.get(1).is_some_and(|p| p == "windows") || (parts.len() == 2 && matches!(parts[1].as_str(), "program files" | "program files (x86)" | "users"));
     (parts.len() >= 2 && !shared && !pc.exe.is_empty()).then_some(dir)
+}
+
+/// Where the game's cover on the shelf came from, for Discord to fetch it; none for a picture of your own.
+fn cover_url(g: &rustyshelf_core::scanner::Game) -> Option<String> {
+    g.art.front.as_deref().and_then(rustyshelf_core::coverurl::url_of)
 }
 
 /// The console whose badge Discord shows beside a game: its console release's for a PC game in a console's box, else
@@ -550,7 +555,7 @@ pub fn navigate(
             Ok(()) if l.config.seamless() => {
                 let spec = Spec { kind: "steam".into(), appid: appid.clone(), dir: g.file.to_string_lossy().into_owned(), exe: String::new(), title: g.title.clone() };
                 playing.watching(&g.title, &g.id, combo, spec, "Steam");
-                playing.shown = Some((g.title.clone(), "Steam".into(), badge_of("pc", g)));
+                playing.shown = Some((g.title.clone(), "Steam".into(), cover_url(g), badge_of("pc", g)));
             }
             Ok(()) => {
                 plays.0.touch(&g.id);
@@ -608,7 +613,7 @@ pub fn navigate(
                 });
                 let spec = Spec { kind: pc.source.to_string(), appid: String::new(), dir, exe: pc.exe.clone(), title: g.title.clone() };
                 playing.watching(&g.title, &g.id, combo, spec, crate::hud::source_name(pc));
-                playing.shown = Some((g.title.clone(), if own.id == "pc" { "PC".to_string() } else { own.name.clone() }, badge_of(&own.id, g)));
+                playing.shown = Some((g.title.clone(), if own.id == "pc" { "PC".to_string() } else { own.name.clone() }, cover_url(g), badge_of(&own.id, g)));
                 playing.borderless = borderless;
             }
             Ok((Some(child), notice)) => {
@@ -617,7 +622,7 @@ pub fn navigate(
                 }
                 plays.0.touch(&g.id);
                 playing.title = Some(g.title.clone());
-                (playing.shown, playing.tell) = (Some((g.title.clone(), if own.id == "pc" { "PC".to_string() } else { own.name.clone() }, badge_of(&own.id, g))), true);
+                (playing.shown, playing.tell) = (Some((g.title.clone(), if own.id == "pc" { "PC".to_string() } else { own.name.clone() }, cover_url(g), badge_of(&own.id, g))), true);
                 playing.combo = combo;
                 if settings.window_mode(&g.id) == "borderless" {
                     let dir = if pc.dir.is_empty() { rustyshelf_core::js::dirname(&pc.exe) } else { pc.dir.clone() };
@@ -628,7 +633,7 @@ pub fn navigate(
             Ok((None, _)) if l.config.seamless() => {
                 let spec = Spec { kind: pc.source.to_string(), appid: String::new(), dir: pc.dir.clone(), exe: pc.exe.clone(), title: g.title.clone() };
                 playing.watching(&g.title, &g.id, combo, spec, crate::hud::source_name(pc));
-                playing.shown = Some((g.title.clone(), crate::hud::source_name(pc).into(), badge_of(&own.id, g)));
+                playing.shown = Some((g.title.clone(), crate::hud::source_name(pc).into(), cover_url(g), badge_of(&own.id, g)));
             }
             // its store starts it and looks after it
             Ok((None, _)) => {
@@ -699,7 +704,7 @@ pub fn navigate(
             playing.title = Some(g.title.clone());
             playing.id = g.id.clone();
             let file = g.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            playing.shown = Some((rustyshelf_core::titles::clean_title(&file, false).title, own.name.clone(), badge_of(&own.id, g)));
+            playing.shown = Some((rustyshelf_core::titles::clean_title(&file, false).title, own.name.clone(), cover_url(g), badge_of(&own.id, g)));
             playing.combo = combo;
             playing.starting = Some(started);
             sounds.play_later("boot", now, 0.7);
@@ -825,8 +830,8 @@ pub fn watch_game(
         discord.0.configure(on, &id);
     }
     if std::mem::take(&mut playing.tell) {
-        if let Some((title, shelf, console)) = &playing.shown {
-            discord.0.set_game(title, shelf, console);
+        if let Some((title, shelf, cover, console)) = &playing.shown {
+            discord.0.set_game(title, shelf, cover.as_deref(), console);
         }
     }
     let title = playing.title.clone().unwrap_or_default();
@@ -854,8 +859,8 @@ pub fn watch_game(
             match e {
                 Event::Started { pid, exe, .. } => {
                     info!("Watching {title} (process {pid}, {exe})");
-                    let console = p.shown.as_ref().map_or(String::new(), |s| s.2.clone());
-                    discord.0.set_game(&title, w.store, &console);
+                    let (cover, console) = p.shown.as_ref().map_or((None, String::new()), |s| (s.2.clone(), s.3.clone()));
+                    discord.0.set_game(&title, w.store, cover.as_deref(), &console);
                     w.waiting = false;
                     plays.0.start(&p.id);
                     p.watch = Some(Watch::start(p.combo.as_deref(), pid));
@@ -905,11 +910,11 @@ pub fn watch_game(
             plays.0.start(&playing.id);
             // the console with the emulator it runs in: "PlayStation 2 · PCSX2"
             let emulator = if launch::is_rocket(&exe) { String::new() } else { emuname::parts(&exe).0 };
-            if let Some((title, shelf, console)) = &mut playing.shown {
+            if let Some((title, shelf, cover, console)) = &mut playing.shown {
                 if !emulator.is_empty() && !shelf.contains(&emulator) {
                     *shelf = format!("{shelf} · {emulator}");
                 }
-                discord.0.set_game(title, shelf, console);
+                discord.0.set_game(title, shelf, cover.as_deref(), console);
             }
             playing.starting = None;
             playing.running(child);

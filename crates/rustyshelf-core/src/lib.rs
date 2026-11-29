@@ -32,6 +32,7 @@ pub(crate) mod bytes;
 pub mod collate;
 pub mod companion;
 pub mod config;
+pub mod coverurl;
 pub mod covers;
 pub mod cssbg;
 pub mod cues;

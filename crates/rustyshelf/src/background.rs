@@ -86,6 +86,17 @@ pub fn run(time: Res<Time>, base: Res<Base>, settings: Res<Settings>, playing: R
 }
 
 fn start(bg: &mut Background, lib: &rustyshelf_core::library::Library, settings: &Settings) {
+    // with Discord on, once: the addresses of the covers downloaded before they were noted, so Discord shows them
+    static COVERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if settings.discord().0 && !COVERS.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        let lib = lib.clone();
+        std::thread::spawn(move || {
+            let n = rustyshelf_core::coverurl::fill_missing(&lib);
+            if n > 0 {
+                info!("Found where {n} covers came from, for Discord");
+            }
+        });
+    }
     let data = paths::data_dir(&lib.app_root);
     let (auto, shots) = (settings.auto_covers(), settings.more_shots());
     let (cfg, seal) = (rustyshelf_core::config::Config::load(&data).ok(), rustyshelf_core::seal::key(&paths::env_var));

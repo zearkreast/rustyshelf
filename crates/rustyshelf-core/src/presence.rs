@@ -77,12 +77,14 @@ fn read_frame(pipe: &mut dyn Pipe) -> Option<Value> {
 
 enum Msg {
     Configure { enabled: bool, app_id: String },
-    Game { title: String, shelf: String, console: String },
+    Game { title: String, shelf: String, cover: String, console: String },
     Clear,
 }
 
 struct Worker {
     paths: Vec<String>,
+    /// covers asked for this session: whether Discord can fetch each
+    covers: std::collections::HashMap<String, bool>,
     on: bool,
     id: String,
     pipe: Option<Box<dyn Pipe>>,
@@ -128,6 +130,14 @@ impl Worker {
         }
     }
 
+    /// `cover`, if its address still gives a picture (a link that broke since: none, and RustyShelf's icon shows).
+    fn reachable(&mut self, cover: String) -> String {
+        let ok = *self.covers.entry(cover.clone()).or_insert_with(|| {
+            crate::net::get(&cover, Duration::from_secs(8), 32 << 20, crate::net::agent()).is_ok_and(|(status, b)| status == 200 && crate::steamart::is_image(&b))
+        });
+        if ok { cover } else { String::new() }
+    }
+
     fn take(&mut self, msg: Msg) {
         match msg {
             Msg::Configure { enabled, app_id } => {
@@ -145,9 +155,10 @@ impl Worker {
                     self.connect();
                 }
             }
-            Msg::Game { title, shelf, console } if self.on => {
+            Msg::Game { title, shelf, cover, console } if self.on => {
                 let start = crate::now_ms() / 1000;
-                self.want = Some(activity(&title, &shelf, &console, start));
+                let cover = if cover.is_empty() { cover } else { self.reachable(cover) };
+                self.want = Some(activity(&title, &shelf, &cover, &console, start));
                 if self.pipe.is_some() {
                     self.flush();
                 } else {
@@ -183,15 +194,17 @@ fn badge(console: &str) -> Option<String> {
     BADGES.contains(&console).then(|| format!("{RAW}/discord/{console}.png"))
 }
 
-/// What Discord shows: RustyShelf's icon with the console's badge on its corner, and beside it the game's title (also
-/// on the line under your name in the member list), where it runs (`shelf`: the console and its emulator, or the
-/// store) and the time it began.
-fn activity(title: &str, shelf: &str, console: &str, start: u64) -> Value {
+/// What Discord shows: the game's cover (`cover`, the address the shelf's cover came from), else RustyShelf's icon,
+/// with the console's badge on its corner; beside it the game's title (also on the line under your name in the member
+/// list), where it runs (`shelf`: the console and its emulator, or the store) and the time it began.
+fn activity(title: &str, shelf: &str, cover: &str, console: &str, start: u64) -> Value {
     let title = if title.is_empty() { "a game" } else { js::slice(title, 120) };
     let shelf = if shelf.is_empty() { "RustyShelf" } else { js::slice(shelf, 120) };
+    let good = cover.starts_with("https://") && !cover.contains(char::is_whitespace) && cover.encode_utf16().count() <= 256;
+    let (large, large_text) = if good { (cover, title) } else { (ICON, "RustyShelf") };
     let assets = match badge(console) {
-        Some(b) => json!({ "large_image": ICON, "large_text": "RustyShelf", "small_image": b, "small_text": shelf }),
-        None => json!({ "large_image": ICON, "large_text": "RustyShelf" }),
+        Some(b) => json!({ "large_image": large, "large_text": large_text, "small_image": b, "small_text": shelf }),
+        None => json!({ "large_image": large, "large_text": large_text }),
     };
     json!({
         "type": 0,
@@ -216,7 +229,7 @@ impl Presence {
     pub fn at(paths: Vec<String>) -> Presence {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let mut w = Worker { paths, on: false, id: String::new(), pipe: None, want: None, retries: 0, retry: None };
+            let mut w = Worker { paths, covers: std::collections::HashMap::new(), on: false, id: String::new(), pipe: None, want: None, retries: 0, retry: None };
             loop {
                 let msg = match w.retry {
                     Some(wait) => rx.recv_timeout(wait),
@@ -240,10 +253,10 @@ impl Presence {
         let _ = self.0.send(Msg::Configure { enabled, app_id: app_id.to_string() });
     }
 
-    /// A game started: "Playing <title>" with where it runs, the time it began, and `console`'s badge (a look's id from
-    /// data/looks.json: "ps2", "pc").
-    pub fn set_game(&self, title: &str, shelf: &str, console: &str) {
-        let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), console: console.to_string() });
+    /// A game started: "Playing <title>" with where it runs, the time it began, its cover (an https address) and
+    /// `console`'s badge (a look's id from data/looks.json: "ps2", "pc").
+    pub fn set_game(&self, title: &str, shelf: &str, cover: Option<&str>, console: &str) {
+        let _ = self.0.send(Msg::Game { title: title.to_string(), shelf: shelf.to_string(), cover: cover.unwrap_or("").to_string(), console: console.to_string() });
     }
 
     /// The game closed: nothing shown.
@@ -278,10 +291,13 @@ mod tests {
 
     #[test]
     fn rustyshelf_s_icon_with_the_console_s_badge() {
-        let a = activity("Okami", "PlayStation 2 · PCSX2", "ps2", 1);
+        let a = activity("Okami", "PlayStation 2 · PCSX2", "", "ps2", 1);
         assert_eq!((a["details"].as_str(), a["state"].as_str(), a["status_display_type"].as_u64()), (Some("Okami"), Some("PlayStation 2 · PCSX2"), Some(2)));
         assert_eq!((a["assets"]["large_image"].as_str(), a["assets"]["small_image"].as_str()), (Some(ICON), Some(format!("{RAW}/discord/ps2.png").as_str())));
-        let unknown = activity("Okami", "", "nope", 1);
+        let covered = activity("Okami", "PlayStation 2 · PCSX2", "https://images.example/okami.png", "ps2", 1);
+        assert_eq!((covered["assets"]["large_image"].as_str(), covered["assets"]["large_text"].as_str()), (Some("https://images.example/okami.png"), Some("Okami")));
+        assert_eq!(activity("Okami", "", "C:/covers/okami.png", "ps2", 1)["assets"]["large_image"].as_str(), Some(ICON), "only an internet address");
+        let unknown = activity("Okami", "", "", "nope", 1);
         assert_eq!((unknown["assets"]["large_image"].as_str(), unknown["assets"]["small_image"].as_str(), unknown["state"].as_str()), (Some(ICON), None, Some("RustyShelf")));
     }
 
@@ -301,9 +317,9 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let p = Presence::at(vec![tmp.path().join("nothing").to_string_lossy().into_owned(), path.to_string_lossy().into_owned()]);
         // off: nothing is said
-        p.set_game("Zeta Run", "GameCube", "gc");
+        p.set_game("Zeta Run", "GameCube", None, "gc");
         p.configure(true, "id 12345");
-        p.set_game("Zeta Run", "GameCube · Dolphin", "gc");
+        p.set_game("Zeta Run", "GameCube · Dolphin", None, "gc");
         p.clear();
         let (mut s, _) = listener.accept().unwrap();
         let hello = read_frame(&mut s).unwrap();

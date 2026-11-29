@@ -271,7 +271,8 @@ fn fetch_into_as(url: &str, dir: &Path, base: &str, suffix: &str, ext: &str, old
                 return Ok(Fetched::Same);
             }
         }
-        place_art_as(dir, base, suffix, &tmp, ext, origin).map_err(|e| if e.kind() == std::io::ErrorKind::StorageFull { "disk full".to_string() } else { e.to_string() })?;
+        let (placed, _) = place_art_as(dir, base, suffix, &tmp, ext, origin).map_err(|e| if e.kind() == std::io::ErrorKind::StorageFull { "disk full".to_string() } else { e.to_string() })?;
+        crate::coverurl::record(&placed, url);
         Ok(Fetched::Placed)
     })();
     result.unwrap_or_else(|e| {
@@ -570,6 +571,28 @@ fn launchbox_images(shard: &ShardFile, title: &str, kind: &str, region: &str, st
         c = of(BUNDLE.split(title).next().unwrap_or(""));
     }
     c.into_iter().take(6).cloned().collect()
+}
+
+/// For each console game's front cover on disk, the address it came from, found again among the pictures the box art
+/// check would take (libretro's by the game's names, then LaunchBox's): `same` says which address gives the very
+/// picture `file` is. Only a LaunchBox index already downloaded is asked; one that isn't there isn't fetched for this.
+pub fn front_sources(cache_dir: &Path, console_id: &str, games: &[(Game, PathBuf)], same: &dyn Fn(&Path, &[String]) -> Option<String>) -> Vec<(PathBuf, String)> {
+    let names = libretro_names(cache_dir, console_id);
+    let mut index = ready_index(cache_dir);
+    let plat = covers::launchbox_platform(console_id);
+    let mut out = Vec::new();
+    for (game, file) in games {
+        let mut urls: Vec<String> = names.as_ref().map(|n| n.all(&game.file, &game.title)).unwrap_or_default().iter().take(3).filter_map(|n| covers::libretro_url(console_id, n)).collect();
+        if let (Some(index), Some(plat)) = (index.as_mut(), plat) {
+            if let Some(shard) = index.platform(plat) {
+                urls.extend(launchbox_images(shard, &game.title, "Box - Front", "auto", false).iter().map(|im| lb_url(im).0));
+            }
+        }
+        if let Some(url) = same(file, &urls) {
+            out.push((file.clone(), url));
+        }
+    }
+    out
 }
 
 fn lb_url(im: &GameImage) -> (String, String) {
@@ -954,6 +977,7 @@ pub fn download(run: &Run, systems: &[Wanted], progress: &(dyn Fn(&str, usize, u
     }
     report.cancelled = cancel.load(Ordering::Relaxed);
     report.full = full.into_inner().unwrap();
+    crate::coverurl::flush();
     report
 }
 

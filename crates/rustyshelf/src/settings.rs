@@ -2585,7 +2585,7 @@ impl Settings {
                             "Show what I'm playing on Discord",
                             &["ui", "discordPresence"],
                             false,
-                            "While a game runs, your Discord profile shows it under RustyShelf, with its console's logo, the emulator and the time played. Discord has to be open on this computer.",
+                            "While a game runs, your Discord profile shows it under RustyShelf: its cover (or RustyShelf's icon) with its console's logo, the emulator and the time played. Discord has to be open on this computer.",
                         ),
                         self.typed(
                             "Discord application ID",

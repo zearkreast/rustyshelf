@@ -51,7 +51,10 @@ fn save(urls: &[String], dest: &Path) -> Saved {
                     continue;
                 }
                 match crate::files::write_atomic(dest, &b) {
-                    Ok(()) => return Saved::Ok,
+                    Ok(()) => {
+                        crate::coverurl::record(dest, u);
+                        return Saved::Ok;
+                    }
                     Err(_) => {
                         err = true;
                     }
@@ -308,6 +311,7 @@ pub fn fill(data_dir: &Path, games: &[Wanted]) -> (u32, u32) {
     if !need.is_empty() {
         let _ = crate::files::write_atomic(&info_file, Value::Object(info).to_string());
     }
+    crate::coverurl::flush();
     (covers, other)
 }
 
