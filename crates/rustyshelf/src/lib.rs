@@ -121,8 +121,8 @@ pub fn run() {
     rustyshelf_core::keepsetup::at_start(&paths::app_root(), rustyshelf_core::VERSION, &paths::env_var);
     std::thread::spawn(|| rustyshelf_core::emucfg::init(&paths::env_var));
     App::new()
-        .add_plugins(
-            DefaultPlugins
+        .add_plugins({
+            let plugins = DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "RustyShelf".into(),
@@ -132,8 +132,10 @@ pub fn run() {
                     }),
                     ..default()
                 })
-                .set(bevy::render::RenderPlugin { render_creation: bevy::render::settings::RenderCreation::Automatic(Box::new(gpu_settings())), ..default() })
-        )
+                .set(bevy::render::RenderPlugin { render_creation: bevy::render::settings::RenderCreation::Automatic(Box::new(gpu_settings())), ..default() });
+            // (the memory report wants the render world's allocations in a part of the frame of their own)
+            if memstat::wanted() { plugins.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>() } else { plugins }
+        })
         .insert_resource(loading::start_library())
         .init_resource::<loading::Refresh>()
         .init_resource::<loading::Base>()

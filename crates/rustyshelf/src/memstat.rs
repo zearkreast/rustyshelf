@@ -47,8 +47,13 @@ unsafe impl GlobalAlloc for Counting {
     }
 }
 
+/// The report is asked for.
+pub fn wanted() -> bool {
+    std::env::var_os("RUSTYSHELF_MEMORY").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
 pub fn plugin(app: &mut App) {
-    if std::env::var_os("RUSTYSHELF_MEMORY").is_some_and(|v| !v.is_empty() && v != "0") {
+    if wanted() {
         use crate::{appicon, background, card, cheevos, coverpick, home, idle, loading, music, phone, place, play, reader, romm, rumble, settings, shelf, sound, style, tour, wiimote};
         app.add_systems(Last, report.after(probe::<23>))
             .add_systems(First, probe::<0>)
@@ -90,7 +95,7 @@ pub fn plugin(app: &mut App) {
 
 /// what ran between a probe and the one before it, by the later probe's number
 const PARTS: [&str; 24] = [
-    "between frames (Last to First: the render world, other threads)",
+    "between frames (Last to First: the render world, run in the frame while the report is on)",
     "First",
     "PreUpdate; appicon, background, rumble, place, apply_scale, follow_accent",
     "loading poll_library, take_reshown",
