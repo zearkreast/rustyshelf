@@ -271,7 +271,9 @@ pub fn plugin(app: &mut App) {
 }
 
 fn start(music: Res<Music>, mut sources: ResMut<Assets<MusicSource>>, mut commands: Commands) {
-    commands.spawn((AudioPlayer(sources.add(MusicSource(music.shared.clone()))), PlaybackSettings::LOOP));
+    // Once, not LOOP: the sound never ends anyway, and a looped sound is wrapped in rodio's `repeat_infinite`, which
+    // keeps every sample played so it can start over (about 350 KB a second, for as long as the app runs)
+    commands.spawn((AudioPlayer(sources.add(MusicSource(music.shared.clone()))), PlaybackSettings::ONCE));
 }
 
 /// Keeps the music as the settings and the shelf have it: the track, its level, its key; quiet while a game runs
