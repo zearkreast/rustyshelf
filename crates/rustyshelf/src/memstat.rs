@@ -16,12 +16,29 @@ use bevy::ui::UiSystems;
 pub struct Counting;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
+/// the same for allocations under 1 MB: a moving theme's frames (a few MB each, freed a frame later) drown the rest
+static SMALL: AtomicUsize = AtomicUsize::new(0);
+const LARGE: usize = 1 << 20;
+
+fn took(size: usize) {
+    LIVE.fetch_add(size, Ordering::Relaxed);
+    if size < LARGE {
+        SMALL.fetch_add(size, Ordering::Relaxed);
+    }
+}
+
+fn gave(size: usize) {
+    LIVE.fetch_sub(size, Ordering::Relaxed);
+    if size < LARGE {
+        SMALL.fetch_sub(size, Ordering::Relaxed);
+    }
+}
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let p = unsafe { System.alloc(layout) };
         if !p.is_null() {
-            LIVE.fetch_add(layout.size(), Ordering::Relaxed);
+            took(layout.size());
         }
         p
     }
@@ -29,24 +46,31 @@ unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let p = unsafe { System.alloc_zeroed(layout) };
         if !p.is_null() {
-            LIVE.fetch_add(layout.size(), Ordering::Relaxed);
+            took(layout.size());
         }
         p
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { System.dealloc(ptr, layout) };
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
+        gave(layout.size());
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let p = unsafe { System.realloc(ptr, layout, new_size) };
         if !p.is_null() {
-            LIVE.fetch_add(new_size, Ordering::Relaxed);
-            LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
+            took(new_size);
+            gave(layout.size());
         }
         p
     }
+}
+
+static AT_START: AtomicUsize = AtomicUsize::new(0);
+
+/// Notes the heap as the app starts, before Bevy.
+pub fn mark_start() {
+    AT_START.store(LIVE.load(Ordering::Relaxed), Ordering::Relaxed);
 }
 
 /// The report is asked for.
@@ -171,7 +195,7 @@ static ALL: [std::sync::atomic::AtomicI64; 38] = [const { std::sync::atomic::Ato
 /// Adds the heap's growth since the probe before to part N. Other threads allocate meanwhile too, so a part's
 /// figure is only telling when it stands out over many frames.
 fn probe<const N: usize>() {
-    let now = LIVE.load(Ordering::Relaxed);
+    let now = SMALL.load(Ordering::Relaxed);
     let before = AT.swap(now, Ordering::Relaxed);
     GREW[N].fetch_add(now as i64 - before as i64, Ordering::Relaxed);
     ALL[N].fetch_add(now as i64 - before as i64, Ordering::Relaxed);
@@ -205,6 +229,12 @@ fn report(
     entities: Query<Entity>,
 ) {
     let now = time.elapsed_secs();
+    // the first 20 seconds second by second, to see what the start fills the heap with
+    if now < 20.0 && now - *last >= 1.0 {
+        *last = now;
+        info!("memory: at {now:.0} s: heap {:.1} MB (under 1 MB each: {:.1} MB; before Bevy: {:.1} MB) | {} pictures | {} entities", LIVE.load(Ordering::Relaxed) as f64 / MB, SMALL.load(Ordering::Relaxed) as f64 / MB, AT_START.load(Ordering::Relaxed) as f64 / MB, images.len(), entities.iter().count());
+        return;
+    }
     if now - *last < 10.0 {
         return;
     }
@@ -242,8 +272,9 @@ fn report(
     let sound: usize = audio.iter().map(|(_, a)| a.bytes.len()).sum();
     let (keys, pages, atlas_bytes) = atlases.as_ref().map_or((0, 0, 0), |a| (a.len(), a.values().map(Vec::len).sum::<usize>(), a.total_bytes(&images)));
     info!(
-        "memory: heap {:.0} MB | {n} pictures, {:.0} MB in RAM, {:.0} MB on the card | glyph atlases: {keys} fonts and sizes, {pages} pages, {:.0} MB | {} meshes, {verts} vertices and {:.1} MB kept in RAM | {} materials | {} sounds, {:.1} MB | {} entities",
+        "memory: heap {:.0} MB ({:.0} MB under 1 MB each) | {n} pictures, {:.0} MB in RAM, {:.0} MB on the card | glyph atlases: {keys} fonts and sizes, {pages} pages, {:.0} MB | {} meshes, {verts} vertices and {:.1} MB kept in RAM | {} materials | {} sounds, {:.1} MB | {} entities",
         LIVE.load(Ordering::Relaxed) as f64 / MB,
+        SMALL.load(Ordering::Relaxed) as f64 / MB,
         cpu as f64 / MB,
         gpu as f64 / MB,
         atlas_bytes as f64 / MB,

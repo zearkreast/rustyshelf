@@ -116,6 +116,7 @@ fn gpu_settings() -> bevy::render::settings::WgpuSettings {
 }
 
 pub fn run() {
+    memstat::mark_start();
     paths::quiet_drive_errors();
     // before anything reads the settings: a waiting change put in, a new version's safety copy
     rustyshelf_core::keepsetup::at_start(&paths::app_root(), rustyshelf_core::VERSION, &paths::env_var);
